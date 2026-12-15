@@ -30,7 +30,7 @@ jobs:
           test ! -f supabase/questions-units-11-18.json
           test ! -f src/data/questions-units-11-18.json
           echo "OK: no answer-bearing files in this checkout"
-      - name: Build (production: demo mode OFF)
+      - name: "Build (production: demo mode OFF)"
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
