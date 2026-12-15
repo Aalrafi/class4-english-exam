@@ -1134,11 +1134,11 @@ function StudentManager(props: any) {
         <div className="grid gap-3 sm:grid-cols-3">
           <div><label className={labelCls}>Exam ID</label><input className={inputCls} value={examId} onChange={(e) => setExamId(e.target.value)} placeholder="S1003" /></div>
           <div><label className={labelCls}>Student name</label><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" /></div>
-          <div><label className={labelCls}>PIN (6+ digits)</label><input className={inputCls} inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="123456" /></div>
+          <div><label className={labelCls}>Student code (6+ digits)</label><input className={inputCls} type="text" autoComplete="off" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="123456" /></div>
         </div>
         <p className="text-xs text-slate-500">{demo
           ? 'Demo: the PIN is stored only in this browser. In production it is hashed by Supabase Auth and never stored as plain text.'
-          : 'The PIN becomes the student’s Supabase Auth password (hashed server-side, never stored as plain text).'}</p>
+          : 'The code is stored securely hashed on the server, never as plain text.'}</p>
         <button className={btnPrimary} disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create student account'}</button>
       </div>
       <div className={cardCls}>
