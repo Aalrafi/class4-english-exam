@@ -1,0 +1,108 @@
+[
+  {
+    "sourceId": 9001,
+    "unit": 1,
+    "level": "Medium",
+    "type": "MCQ",
+    "topic": "Sample colours",
+    "en": "[Sample] What colour is a ripe banana?",
+    "bn": "[নমুনা] পাকা কলার রং কী?",
+    "answer": "B",
+    "explanation": "[নমুনা] পাকা কলা হলুদ রঙের হয়।",
+    "options": [
+      "Red",
+      "Yellow",
+      "Blue",
+      "Black"
+    ]
+  },
+  {
+    "sourceId": 9002,
+    "unit": 1,
+    "level": "Medium",
+    "type": "MCQ",
+    "topic": "Sample days",
+    "en": "[Sample] How many days are there in a week?",
+    "bn": "[নমুনা] এক সপ্তাহে কয় দিন?",
+    "answer": "C",
+    "explanation": "[নমুনা] এক সপ্তাহে সাত দিন।",
+    "options": [
+      "Five",
+      "Six",
+      "Seven",
+      "Eight"
+    ]
+  },
+  {
+    "sourceId": 9003,
+    "unit": 1,
+    "level": "Hard",
+    "type": "Fill in the blank",
+    "topic": "Sample colours",
+    "en": "[Sample] The colour of the clear daytime sky is ____.",
+    "bn": "[নমুনা] পরিষ্কার দিনের আকাশের রং ____।",
+    "answer": "blue",
+    "explanation": "[নমুনা] আকাশের রং নীল (blue)।"
+  },
+  {
+    "sourceId": 9004,
+    "unit": 2,
+    "level": "Medium",
+    "type": "True/False",
+    "topic": "Sample numbers",
+    "en": "[Sample] Ten is greater than five.",
+    "bn": "[নমুনা] দশ পাঁচের চেয়ে বড়।",
+    "answer": "True",
+    "explanation": "[নমুনা] ১০ > ৫, তাই True।"
+  },
+  {
+    "sourceId": 9005,
+    "unit": 2,
+    "level": "Hard",
+    "type": "Sentence ordering",
+    "topic": "Sample sentences",
+    "en": "[Sample] Arrange: cat / The / sleeps",
+    "bn": "[নমুনা] শব্দগুলো সাজাও।",
+    "answer": "The cat sleeps.",
+    "explanation": "[নমুনা] সঠিক ক্রম: The cat sleeps."
+  },
+  {
+    "sourceId": 9006,
+    "unit": 2,
+    "level": "Hard",
+    "type": "Sentence correction",
+    "topic": "Sample sentences",
+    "en": "[Sample] Correct: She go to school.",
+    "bn": "[নমুনা] ভুল বাক্যটি ঠিক করে লেখো।",
+    "answer": "She goes to school.",
+    "explanation": "[নমুনা] She-এর সঙ্গে goes হয়।"
+  },
+  {
+    "sourceId": 9007,
+    "unit": 2,
+    "level": "Medium",
+    "type": "MCQ",
+    "topic": "Sample animals",
+    "en": "[Sample] Which animal says 'meow'?",
+    "bn": "[নমুনা] কোন প্রাণী 'মিউ' বলে?",
+    "answer": "A",
+    "explanation": "[নমুনা] বিড়াল মিউ বলে।",
+    "options": [
+      "Cat",
+      "Dog",
+      "Cow",
+      "Duck"
+    ]
+  },
+  {
+    "sourceId": 9008,
+    "unit": 1,
+    "level": "Hard",
+    "type": "Fill in the blank",
+    "topic": "Sample numbers",
+    "en": "[Sample] Two plus three equals ____.",
+    "bn": "[নমুনা] দুই যোগ তিন সমান ____।",
+    "answer": "five",
+    "explanation": "[নমুনা] ২ + ৩ = ৫ (five)।"
+  }
+]

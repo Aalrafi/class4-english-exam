@@ -1,0 +1,19 @@
+node_modules
+dist
+.env
+.env.local
+*.local
+*.zip
+
+# PRIVATE, answer-bearing files — NEVER commit these.
+# GitHub Pages free hosting uses a PUBLIC repo, so anything committed here
+# is readable by every student. The real question bank (prompts + answers +
+# explanations) and the generated seed SQL stay on the teacher's machine
+# only and are applied privately via the Supabase SQL editor.
+supabase/seed.sql
+supabase/seed-*.sql
+supabase/questions-*.json
+src/data/questions-*.json
+private/
+
+*.tsbuildinfo

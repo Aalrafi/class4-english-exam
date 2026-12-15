@@ -1,0 +1,1 @@
+{ "name": "Class 4 English Exam Portal", "short_name": "English Exam", "start_url": ".", "scope": ".", "display": "standalone", "background_color": "#f6f4fb", "theme_color": "#6d28d9", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
