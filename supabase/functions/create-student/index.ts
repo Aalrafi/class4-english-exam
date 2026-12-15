@@ -1,9 +1,17 @@
 // Teacher-only Edge Function: create/reset a student account.
 // The service_role key exists ONLY here (Supabase secret), never in the frontend.
 // Deploy: supabase functions deploy create-student
-// Secrets SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY are auto-provided.
+// Secrets are auto-provided. New projects inject SUPABASE_SECRET_KEYS /
+// SUPABASE_PUBLISHABLE_KEYS as JSON dictionaries; legacy projects inject
+// SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY. Support both.
 // @ts-nocheck (Deno runtime)
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+
+function keyFrom(dictName: string, legacyName: string): string {
+  const dict = Deno.env.get(dictName)
+  if (dict) { try { const v = JSON.parse(dict)['default']; if (v) return v } catch { /* fall through */ } }
+  return Deno.env.get(legacyName) ?? ''
+}
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -12,8 +20,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
     const authHeader = req.headers.get('Authorization') ?? ''
-    const admin = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))
-    const caller = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: authHeader } } })
+    const admin = createClient(Deno.env.get('SUPABASE_URL'), keyFrom('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY'))
+    const caller = createClient(Deno.env.get('SUPABASE_URL'), keyFrom('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY'), { global: { headers: { Authorization: authHeader } } })
     const { data: { user }, error: userErr } = await caller.auth.getUser()
     if (userErr || !user) return json({ error: 'Not signed in' }, 401)
     const { data: profile } = await admin.from('profiles').select('role').eq('id', user.id).single()
