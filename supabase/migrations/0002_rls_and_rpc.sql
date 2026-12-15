@@ -109,6 +109,10 @@ create policy translation_select on public.translation_logs for select to authen
 
 revoke all on all tables in schema public from anon;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+-- Edge Function admin client (secret key) runs as service_role: bypasses RLS
+-- but still needs table privileges.
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
 grant select on public.results to authenticated;
 
 -- ---------- Answer normalization (mirrors src/lib/normalize.ts) ----------

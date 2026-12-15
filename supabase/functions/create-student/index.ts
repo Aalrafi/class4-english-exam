@@ -19,12 +19,12 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
-    const authHeader = req.headers.get('Authorization') ?? ''
-    const admin = createClient(Deno.env.get('SUPABASE_URL'), keyFrom('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY'))
-    const caller = createClient(Deno.env.get('SUPABASE_URL'), keyFrom('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY'), { global: { headers: { Authorization: authHeader } } })
-    const { data: { user }, error: userErr } = await caller.auth.getUser()
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    const admin = createClient(Deno.env.get('SUPABASE_URL'), keyFrom('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } })
+    const { data: { user }, error: userErr } = await admin.auth.getUser(token)
     if (userErr || !user) return json({ error: 'Not signed in' }, 401)
-    const { data: profile } = await admin.from('profiles').select('role').eq('id', user.id).single()
+    const { data: profile, error: profileErr } = await admin.from('profiles').select('role').eq('id', user.id).single()
+    if (profileErr) console.error('profile lookup failed', profileErr.message)
     if (profile?.role !== 'teacher') return json({ error: 'Only teachers can manage student accounts' }, 403)
 
     const { action, examId, pin, displayName, className } = await req.json()
