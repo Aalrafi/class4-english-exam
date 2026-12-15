@@ -1,5 +1,10 @@
 import type { ExamResult } from './types'
 
+export function fmtDuration(sec?: number | null): string {
+  if (sec == null) return ''
+  const m = Math.floor(sec / 60), s = sec % 60
+  return m ? `${m} min ${s} sec` : `${s} sec`
+}
 export function buildReportText(r: ExamResult): string {
   const date = new Date(r.submittedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
   const lines = [
@@ -8,6 +13,7 @@ export function buildReportText(r: ExamResult): string {
     `Exam: ${r.examTitle}`,
     `Submitted: ${date}`,
     `Score: ${r.obtainedMarks}/${r.totalMarks} (${r.percentage}%)`,
+    ...(r.durationSeconds != null ? [`Time taken: ${fmtDuration(r.durationSeconds)}`] : []),
     `Correct: ${r.correct} · Wrong: ${r.incorrect} · Unanswered: ${r.unanswered}`,
     `Bengali translation used: ${r.translationCount} question(s)`,
     ``,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, supabaseConfigured, demoEnabled } from './lib/supabaseClient'
 import { scoreAttempt } from './lib/scoring'
-import { buildReportText, whatsappShareUrl } from './lib/report'
+import { buildReportText, fmtDuration, whatsappShareUrl } from './lib/report'
 import { isValidExamId, isValidPin, studentAuthEmail } from './lib/normalize'
 import { validateQuestionImport } from './lib/importQuestions'
 import type { AttemptState, DemoDb, Exam, ExamResult, Level, Question, QuestionType, StudentRecord } from './lib/types'
@@ -175,7 +175,7 @@ export default function App() {
       if (session?.mode === 'demo') {
         res = scoreAttempt({
           attemptId: att.attemptId, examId: att.exam.id, examTitle: att.exam.title,
-          studentExamId: session.examId!, studentName: session.name, submittedAt: new Date().toISOString(),
+          studentExamId: session.examId!, studentName: session.name, submittedAt: new Date().toISOString(), startedAt: att.startedAt,
           paper: att.paper, questionsById: new Map(db.questions.map((q) => [q.id, q])),
           answers: att.answers, translations: att.translations, optionOrder: att.demoOptionOrder,
         })
@@ -469,12 +469,14 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
       }
     }
   }
-  const mm = remaining !== null ? String(Math.floor(remaining / 60)).padStart(2, '0') : ''
-  const ss = remaining !== null ? String(remaining % 60).padStart(2, '0') : ''
+  const elapsed = Math.max(0, Math.floor((now - new Date(attempt.startedAt).getTime()) / 1000))
+  const shown = remaining !== null ? remaining : elapsed
+  const mm = String(Math.floor(shown / 60)).padStart(2, '0')
+  const ss = String(shown % 60).padStart(2, '0')
 
   return (
     <Shell title={attempt.exam.title} subtitle={`${session.name} · ${session.examId ?? ''}`}
-      right={remaining !== null ? <span className={`rounded-full px-4 py-2 text-base font-extrabold ${remaining < 120 ? 'bg-red-100 text-red-700' : 'bg-violet-100 text-violet-800'}`}>⏱️ {mm}:{ss}</span> : undefined}>
+      right={<span className={`rounded-full px-4 py-2 text-base font-extrabold ${remaining !== null && remaining < 120 ? 'bg-red-100 text-red-700' : 'bg-violet-100 text-violet-800'}`}>⏱️ {mm}:{ss}</span>}>
       <div className="space-y-4">
         {!online && <Notice kind="warn">Internet is off. Keep answering — answers are saved on this phone and will sync when internet returns. Do not close the page before submitting.</Notice>}
         {error && <Notice kind="error">{error}</Notice>}
@@ -591,6 +593,7 @@ function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => vo
           <div className="rounded-2xl bg-slate-100 py-3"><p className="text-xl font-extrabold text-slate-600">{result.unanswered}</p>Blank</div>
         </div>
         <p className="mt-3 text-sm text-slate-500">🇧🇩 Bengali translation used on {result.translationCount} question(s)</p>
+        {result.durationSeconds != null && <p className="mt-1 text-sm font-semibold text-slate-600">⏱️ Time taken: {fmtDuration(result.durationSeconds)}</p>}
       </div>
 
       <div className={`${cardCls} space-y-4`}>

@@ -279,7 +279,7 @@ begin
   return jsonb_build_object(
     'attemptId', p_attempt.id, 'examId', v_exam.id, 'examTitle', v_exam.title,
     'studentExamId', v_student.exam_id, 'studentName', v_student.display_name,
-    'submittedAt', p_attempt.submitted_at, 'totalMarks', p_attempt.total_marks,
+    'submittedAt', p_attempt.submitted_at, 'durationSeconds', case when p_attempt.submitted_at is null then null else greatest(0, floor(extract(epoch from (p_attempt.submitted_at - p_attempt.started_at)))::int) end, 'totalMarks', p_attempt.total_marks,
     'obtainedMarks', p_attempt.obtained_marks, 'percentage', p_attempt.percentage,
     'correct', p_attempt.correct_count, 'incorrect', p_attempt.incorrect_count,
     'unanswered', p_attempt.unanswered_count,

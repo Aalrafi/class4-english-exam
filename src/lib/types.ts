@@ -70,6 +70,7 @@ export interface ExamResult {
   studentExamId: string
   studentName: string
   submittedAt: string
+  durationSeconds?: number | null
   totalMarks: number
   obtainedMarks: number
   percentage: number

@@ -23,6 +23,7 @@ export function scoreAttempt(args: {
   studentExamId: string
   studentName: string
   submittedAt: string
+  startedAt?: string
   paper: PaperQuestion[]
   questionsById: Map<string, Question>
   answers: Record<string, string>
@@ -71,6 +72,7 @@ export function scoreAttempt(args: {
   return {
     attemptId: args.attemptId, examId: args.examId, examTitle: args.examTitle,
     studentExamId: args.studentExamId, studentName: args.studentName, submittedAt: args.submittedAt,
+    durationSeconds: args.startedAt ? Math.max(0, Math.round((new Date(args.submittedAt).getTime() - new Date(args.startedAt).getTime()) / 1000)) : null,
     totalMarks: total, obtainedMarks: correct,
     percentage: total ? Math.round((correct / total) * 1000) / 10 : 0,
     correct, incorrect: total - correct - unanswered, unanswered,
