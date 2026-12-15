@@ -259,7 +259,11 @@ begin
       'questionId', q.id, 'position', (elem->>'position')::int, 'unit', q.unit,
       'level', q.level, 'type', q.type, 'topic', q.topic, 'en', q.prompt_en, 'bn', q.prompt_bn,
       'studentAnswer', coalesce(sa.answer_text, ''),
-      'correctAnswer', case when q.type = 'MCQ' then q.answer_text || '. ' ||
+      'correctAnswer', case when q.type = 'MCQ' then
+        -- Show the label the student actually saw (options are shuffled per attempt).
+        coalesce((select (array['A','B','C','D'])[o.ord]
+                  from jsonb_array_elements_text(elem->'option_order') with ordinality as o(lbl, ord)
+                  where o.lbl = upper(q.answer_text)), q.answer_text) || '. ' ||
         coalesce((select option_text from public.question_options where question_id = q.id and label = q.answer_text), '')
         else q.answer_text end,
       'isCorrect', coalesce(sa.is_correct, false),
