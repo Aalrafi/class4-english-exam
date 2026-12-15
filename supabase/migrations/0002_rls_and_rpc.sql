@@ -138,7 +138,7 @@ begin
         'unit', q.unit, 'level', q.level, 'type', q.type, 'topic', q.topic,
         'en', q.prompt_en, 'bn', q.prompt_bn,
         'options', case when q.type = 'MCQ' then (
-          select jsonb_agg(jsonb_build_object('label', disp.label, 'text', qo.option_text) order by disp.ord)
+          select jsonb_agg(jsonb_build_object('label', disp.label, 'text', qo.option_text) order by o.ord)
           from jsonb_array_elements_text(elem->'option_order') with ordinality as o(orig_label, ord)
           join public.question_options qo on qo.question_id = q.id and qo.label = o.orig_label
           cross join lateral (select (array['A','B','C','D'])[o.ord] as label) disp
