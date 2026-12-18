@@ -1,19 +1,19 @@
 import type { ReactNode } from 'react'
 
-export const btnPrimary = 'w-full min-h-[52px] rounded-2xl bg-[#0f2a4a] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#163a63] active:scale-[0.99] disabled:opacity-50'
+export const btnPrimary = 'w-full min-h-[52px] rounded-2xl bg-gradient-to-r from-[#1c3561] to-[#4269df] px-5 py-3 text-base font-bold text-white shadow-md shadow-blue-900/20 transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50'
 export const btnSoft = 'min-h-[48px] rounded-2xl bg-white px-4 py-2.5 text-sm font-semibold text-[#0f2a4a] ring-1 ring-slate-200 transition hover:bg-slate-50 active:scale-[0.99] disabled:opacity-50'
 export const btnDanger = 'min-h-[48px] rounded-2xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 ring-1 ring-red-200 disabled:opacity-50'
 export const inputCls = 'w-full min-h-[52px] rounded-2xl bg-white px-4 py-3 text-base ring-1 ring-slate-300 outline-none focus:ring-2 focus:ring-[#0f2a4a]'
 export const labelCls = 'mb-1.5 block text-sm font-semibold text-slate-700'
-export const cardCls = 'rounded-2xl bg-white p-5 ring-1 ring-slate-200'
+export const cardCls = 'rounded-3xl bg-white p-5 shadow-[0_8px_28px_rgba(23,42,75,0.06)] ring-1 ring-slate-200/80'
 
 export function Shell({ title, subtitle, right, children, wide }: { title: string; subtitle?: string; right?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
     <div className="min-h-screen">
-      <header className="no-print sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200">
+      <header className="no-print sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur">
         <div className={`mx-auto flex items-center justify-between gap-3 px-4 py-3 ${wide ? 'max-w-6xl' : 'max-w-2xl'}`}>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0f2a4a] text-lg font-extrabold text-white">✎</div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5279ee] to-[#1c3561] text-lg font-extrabold text-white shadow-md shadow-blue-900/25">✎</div>
             <div>
               <p className="text-base font-extrabold leading-tight">{title}</p>
               {subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}

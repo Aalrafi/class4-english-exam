@@ -327,14 +327,31 @@ export default function App() {
     <Shell title={`আসসালামু আলাইকুম, ${session.name.split(' ')[0]}!`} subtitle={`পরীক্ষার আইডি: ${session.examId}${session.mode === 'demo' ? ' · local demo' : ''}`} right={headerRight}>
       <div className="space-y-6">
         {error && <Notice kind="error">{error}</Notice>}
+        <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#101b32] via-[#1c3561] to-[#3459a5] p-6 text-white shadow-lg shadow-blue-950/20">
+          <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border border-white/10" aria-hidden />
+          <div className="relative flex items-center justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-200">আমার ড্যাশবোর্ড</p>
+              <h2 className="bn mt-1 text-2xl font-extrabold">{myExams.filter((e) => !submittedExamIds.has(e.id) && scheduleState(examConfigOf(e)) === 'open').length > 0 ? 'পরীক্ষা প্রস্তুত আছে 🎓' : 'সব ঠিক আছে 👍'}</h2>
+              <p className="bn mt-1 text-sm text-blue-100">নিচ থেকে তোমার পরীক্ষা বেছে নাও।</p>
+            </div>
+            <div className="hidden h-20 w-20 shrink-0 rotate-[-8deg] items-center justify-center rounded-[1.6rem] bg-gradient-to-br from-[#6d8df0] to-[#3152b4] text-4xl shadow-xl sm:flex" aria-hidden>🎓</div>
+          </div>
+          <div className="relative mt-5 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-2xl bg-white/10 px-2 py-3 backdrop-blur"><p className="text-2xl font-extrabold">{myExams.length}</p><p className="bn text-xs text-blue-100">মোট পরীক্ষা</p></div>
+            <div className="rounded-2xl bg-white/10 px-2 py-3 backdrop-blur"><p className="text-2xl font-extrabold">{myExams.filter((e) => submittedExamIds.has(e.id)).length}</p><p className="bn text-xs text-blue-100">শেষ হয়েছে</p></div>
+            <div className="rounded-2xl bg-white/10 px-2 py-3 backdrop-blur"><p className="text-2xl font-extrabold">{myExams.filter((e) => !submittedExamIds.has(e.id)).length}</p><p className="bn text-xs text-blue-100">বাকি আছে</p></div>
+          </div>
+        </section>
         <section>
           <h2 className="mb-3 text-lg font-extrabold">আমার পরীক্ষা</h2>
           {myExams.length === 0 ? <Empty title="এখনো কোনো পরীক্ষা নেই" hint="শিক্ষক শীঘ্রই পরীক্ষা দেবেন।" /> : (
             <div className="space-y-3">
               {myExams.map((e) => { const sched = scheduleState(examConfigOf(e)); return (
-                <div key={e.id} className={cardCls}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                <div key={e.id} className={`${cardCls} transition hover:shadow-[0_12px_32px_rgba(23,42,75,0.10)]`}>
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#e9efff] to-[#dbe6ff] text-xl" aria-hidden>📝</div>
+                    <div className="min-w-0 flex-1">
                       <p className="text-lg font-bold">{e.title}</p>
                       <p className="mt-1"><span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-[#0f2a4a]">{categoryBadge(e)}</span></p>
                       <p className="mt-1 text-sm text-slate-500">{examMeta(e) ? `${examMeta(e)} · ` : ''}{e.questionCount} টি প্রশ্ন · মোট {fmtMarks(e.questionCount * (e.marksPerQuestion ?? 1))} নম্বর · অধ্যায়/ইউনিট {e.units.join(', ')}{e.timeLimitMinutes ? ` · ${e.timeLimitMinutes} min` : ''}{(e.negativeMark ?? 0) > 0 ? ` · ভুলে −${fmtMarks(e.negativeMark!)}` : ''}</p>
@@ -429,18 +446,29 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
   }
 
   return (
-    <Shell title="Exam Portal" subtitle="পরীক্ষা কেন্দ্র">
-      <div className="space-y-4 pt-4">
-        <div className="text-center">
-          <h1 className="text-3xl font-extrabold tracking-tight">Exam Portal</h1>
-          <p className="bn mt-1 font-semibold text-slate-600">সব ধরনের পরীক্ষা — এক জায়গায়</p>
-          <p className="text-sm text-slate-400">All-in-One Digital Examination &amp; Assessment Platform</p>
-          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+    <div className="mx-auto grid min-h-screen w-full max-w-5xl items-center gap-5 px-4 py-6 lg:grid-cols-[1.05fr_1fr] lg:py-12">
+      <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#101b32] via-[#1c3561] to-[#3459a5] p-7 text-white shadow-xl shadow-blue-950/25 lg:p-10">
+        <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-white/10" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full border border-white/10" aria-hidden />
+        <div className="relative">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#6d8df0] to-[#3152b4] text-xl font-extrabold shadow-lg">✎</div>
+            <div>
+              <p className="text-lg font-extrabold leading-tight">Exam Portal</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-blue-200">পরীক্ষা কেন্দ্র</p>
+            </div>
+          </div>
+          <h1 className="bn mt-8 text-3xl font-extrabold leading-snug lg:text-4xl">সব ধরনের পরীক্ষা<br />এক জায়গায়</h1>
+          <p className="mt-3 max-w-md text-sm leading-relaxed text-blue-100">All-in-One Digital Examination &amp; Assessment Platform — ক্লাস টেস্ট থেকে বার্ষিক পরীক্ষা, ভর্তি, মডেল টেস্ট আর স্কিল টেস্ট।</p>
+          <div className="mt-6 flex flex-wrap gap-2">
             {EXAM_CATEGORIES.map((c) => (
-              <span key={c.value} className="bn rounded-full bg-white px-3 py-1 text-xs font-bold text-[#0f2a4a] ring-1 ring-slate-200">{c.bn}</span>
+              <span key={c.value} className="bn rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold backdrop-blur">{c.bn}</span>
             ))}
           </div>
+          <p className="bn mt-8 flex items-center gap-2 text-sm text-blue-100"><span aria-hidden>🔒</span> উত্তর সার্ভারে সুরক্ষিত — জমা দেওয়ার আগে কেউ দেখতে পাবে না।</p>
         </div>
+      </section>
+      <div className="space-y-4">
         {!online && <Notice kind="warn">You are offline. Connect to the internet to log in.</Notice>}
         {!supabaseConfigured && !demoEnabled && (
           <Notice kind="warn"><b>Setup needed:</b> this copy is not connected to Supabase yet. The teacher must add
@@ -469,7 +497,7 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
           {err && <Notice kind="error">{err}</Notice>}
           <button className={btnPrimary} disabled={busy} type="submit">{busy ? 'ঢুকছে…' : 'লগ ইন করো'}</button>
           <p className="text-center text-xs text-slate-400">পিন ভুলে গেছো? শিক্ষককে বলো — শুধু শিক্ষকই নতুন পিন দিতে পারবেন।</p>
-          <p className="text-center text-[11px] text-slate-300">Exam Portal v3.0.1</p>
+          <p className="text-center text-[11px] text-slate-300">Exam Portal v3.1.0</p>
         </form>
         {useDemo && (
           <Notice kind="warn">
@@ -483,7 +511,7 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
           <Notice kind="info">Connected to the exam server. Demo mode is also enabled in this build — turn it off for production (VITE_ENABLE_LOCAL_DEMO=false).</Notice>
         )}
       </div>
-    </Shell>
+    </div>
   )
 }
 
@@ -549,7 +577,7 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
             <span className="text-slate-500">{answered}টি দেওয়া হয়েছে · {unanswered}টি বাকি</span>
           </div>
           <div className="h-3 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={answered} aria-valuemax={attempt.paper.length}>
-            <div className="h-full rounded-full bg-[#0f2a4a] transition-all" style={{ width: `${(answered / attempt.paper.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-[#4269df] to-emerald-500 transition-all" style={{ width: `${(answered / attempt.paper.length) * 100}%` }} />
           </div>
         </div>
 
@@ -604,13 +632,20 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
         </div>
 
         <div className={cardCls}>
-          <p className="mb-3 text-sm font-bold text-slate-600">সব প্রশ্ন (নম্বরে চাপ দিলে সেই প্রশ্নে যাবে)</p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-slate-600">সব প্রশ্ন (নম্বরে চাপ দিলে সেই প্রশ্নে যাবে)</p>
+            <p className="flex gap-3 text-xs font-semibold text-slate-500">
+              <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-emerald-500" />দেওয়া হয়েছে</span>
+              <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded bg-slate-200" />বাকি</span>
+              <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded ring-2 ring-[#4269df]" />এখন এখানে</span>
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
             {attempt.paper.map((p, i) => {
               const done = (attempt.answers[p.questionId] ?? '').trim()
               return (
                 <button key={p.questionId} onClick={() => setIdx(i)} aria-label={`Question ${i + 1}${done ? ', answered' : ', not answered'}`}
-                  className={`h-11 w-11 rounded-xl text-sm font-extrabold ring-2 ${i === idx ? 'ring-[#0f2a4a]' : 'ring-transparent'} ${done ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{i + 1}</button>
+                  className={`h-11 w-11 rounded-xl text-sm font-extrabold ring-2 transition ${i === idx ? 'ring-[#4269df] ring-offset-2' : 'ring-transparent'} ${done ? 'bg-gradient-to-br from-emerald-400 to-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{i + 1}</button>
               )
             })}
           </div>
@@ -663,21 +698,22 @@ function ResultScreen({ result, onBack, viewerRole = 'teacher', resultMode = 'im
   }
   return (
     <div className="print-area space-y-5">
-      <div className={`${cardCls} text-center`}>
-        <p className="text-5xl" aria-hidden>{result.percentage >= 80 ? '🏆' : result.percentage >= 50 ? '🌟' : '💪'}</p>
-        <h1 className="mt-2 text-2xl font-extrabold">{result.examTitle}</h1>
-        <p className="text-sm text-slate-500">{result.studentName} · Exam ID {result.studentExamId} · {fmtDate(result.submittedAt)}</p>
-        <p className="mt-4 text-5xl font-extrabold text-[#0f2a4a]">{fmtMarks(result.obtainedMarks)}<span className="text-2xl text-slate-400">/{fmtMarks(result.totalMarks)}</span></p>
+      <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#101b32] via-[#1c3561] to-[#3459a5] p-6 text-center text-white shadow-lg shadow-blue-950/20">
+        <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border border-white/10" aria-hidden />
+        <p className="relative text-5xl" aria-hidden>{result.percentage >= 80 ? '🏆' : result.percentage >= 50 ? '🌟' : '💪'}</p>
+        <h1 className="relative mt-2 text-2xl font-extrabold">{result.examTitle}</h1>
+        <p className="relative text-sm text-blue-200">{result.studentName} · Exam ID {result.studentExamId} · {fmtDate(result.submittedAt)}</p>
+        <p className="relative mt-4 text-5xl font-extrabold">{fmtMarks(result.obtainedMarks)}<span className="text-2xl text-blue-300">/{fmtMarks(result.totalMarks)}</span></p>
         <p className="text-lg font-bold">{result.percentage}%</p>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
           <div className="rounded-2xl bg-emerald-50 py-3"><p className="text-xl font-extrabold text-emerald-700">{result.correct}</p>Correct</div>
           <div className="rounded-2xl bg-red-50 py-3"><p className="text-xl font-extrabold text-red-700">{result.incorrect}</p>Wrong</div>
           <div className="rounded-2xl bg-slate-100 py-3"><p className="text-xl font-extrabold text-slate-600">{result.unanswered}</p>Blank</div>
         </div>
-        {(result.negativeMark ?? 0) > 0 && <p className="mt-2 text-sm font-semibold text-red-600">ভুল উত্তরে নেগেটিভ মার্কিং (−{fmtMarks(result.negativeMark!)} করে) কাটা হয়েছে</p>}
+        {(result.negativeMark ?? 0) > 0 && <p className="mt-2 text-sm font-semibold text-red-300">ভুল উত্তরে নেগেটিভ মার্কিং (−{fmtMarks(result.negativeMark!)} করে) কাটা হয়েছে</p>}
         {result.passed != null && <p className={`mt-2 inline-block rounded-full px-4 py-1 text-sm font-extrabold ${result.passed ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>{result.passed ? '✅ পাস' : '❌ পাস হয়নি'} (পাস নম্বর {result.passPercentage}%)</p>}
-        <p className="mt-3 text-sm text-slate-500">🇧🇩 Bengali translation used on {result.translationCount} question(s)</p>
-        {result.durationSeconds != null && <p className="mt-1 text-sm font-semibold text-slate-600">⏱️ Time taken: {fmtDuration(result.durationSeconds)}</p>}
+        <p className="mt-3 text-sm text-blue-200">🇧🇩 Bengali translation used on {result.translationCount} question(s)</p>
+        {result.durationSeconds != null && <p className="mt-1 text-sm font-semibold text-blue-100">⏱️ Time taken: {fmtDuration(result.durationSeconds)}</p>}
       </div>
 
       {hideReview && <Notice kind="info"><span className="bn">শিক্ষক শুধু নম্বর প্রকাশ করেছেন — সঠিক উত্তর ও ব্যাখ্যা এখন দেখানো হচ্ছে না।</span></Notice>}
