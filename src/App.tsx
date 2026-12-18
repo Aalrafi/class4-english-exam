@@ -81,6 +81,10 @@ export default function App() {
   const [error, setError] = useState('')
   const [online, setOnline] = useState(navigator.onLine)
 
+  // Student UI is Bangla, teacher dashboard is English — declare it so
+  // screen readers and browsers use the right language.
+  useEffect(() => { document.documentElement.lang = session?.role === 'teacher' ? 'en' : 'bn' }, [session])
+
   useEffect(() => {
     const on = () => setOnline(true); const off = () => setOnline(false)
     window.addEventListener('online', on); window.addEventListener('offline', off)
@@ -160,7 +164,7 @@ export default function App() {
     setStudents((stu.data ?? []).map((s: any) => ({ id: s.id, examId: s.exam_id, displayName: s.display_name, className: s.class_name, isActive: s.is_active })))
     setQuestions((qs.data ?? []).map((q: any) => ({
       id: q.id, sourceId: q.source_id ?? undefined, unit: q.unit, level: q.level, type: q.type, topic: parseTag(q.topic ?? '').rest,
-      className: parseTag(q.topic ?? '').className, subject: parseTag(q.topic ?? '').subject,
+      className: q.class_name || parseTag(q.topic ?? '').className, subject: q.subject || parseTag(q.topic ?? '').subject,
       en: q.prompt_en, bn: q.prompt_bn, answer: q.answer_text, explanation: q.explanation_bn,
       options: q.type === 'MCQ' ? (opts.data ?? []).filter((o: any) => o.question_id === q.id).map((o: any) => o.option_text) : undefined,
     })))
@@ -465,7 +469,7 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
           {err && <Notice kind="error">{err}</Notice>}
           <button className={btnPrimary} disabled={busy} type="submit">{busy ? 'ঢুকছে…' : 'লগ ইন করো'}</button>
           <p className="text-center text-xs text-slate-400">পিন ভুলে গেছো? শিক্ষককে বলো — শুধু শিক্ষকই নতুন পিন দিতে পারবেন।</p>
-          <p className="text-center text-[11px] text-slate-300">Exam Portal v3.0</p>
+          <p className="text-center text-[11px] text-slate-300">Exam Portal v3.0.1</p>
         </form>
         {useDemo && (
           <Notice kind="warn">
@@ -906,7 +910,7 @@ function ExamManager(props: any) {
   const [form, setForm] = useState<Exam | null>(null)
   const [busy, setBusy] = useState(false)
   const [catFilter, setCatFilter] = useState('all')
-  const poolCount = form ? questions.filter((q: Question) => form.units.includes(q.unit) && form.difficulties.includes(q.level) && form.types.includes(q.type) && (!q.subject || !form.subject || q.subject === form.subject)).length : 0
+  const poolCount = form ? questions.filter((q: Question) => form.units.includes(q.unit) && form.difficulties.includes(q.level) && form.types.includes(q.type) && (!q.subject || !form.subject || q.subject === form.subject) && (!q.className || !form.className || q.className === form.className)).length : 0
 
   async function save() {
     if (!form) return
@@ -1116,12 +1120,18 @@ function QuestionManager(props: any) {
     }
     if (!supabase) return
     const row = { unit: q.unit, level: q.level, type: q.type, topic: withTag(q.className ?? '', q.subject ?? '', q.topic || 'General'), prompt_en: q.en, prompt_bn: q.bn, answer_text: q.answer, explanation_bn: q.explanation, source_id: q.sourceId ?? null }
+    // Dual-write class/subject columns when migration 0004 has run; fall back
+    // to the topic tag alone on the current (pre-migration) database.
+    const fullRow = { ...row, class_name: q.className ?? '', subject: q.subject ?? '' }
+    const missingColumn = (e: any) => /column|schema cache|PGRST204|42703/i.test(`${e?.code ?? ''} ${e?.message ?? ''}`)
     let qid = q.id
     if (qid.startsWith('imp-') || qid.startsWith('new-')) {
-      const { data, error } = await supabase.from('questions').insert(row).select().single()
+      let { data, error } = await supabase.from('questions').insert(fullRow).select().single()
+      if (error && missingColumn(error)) ({ data, error } = await supabase.from('questions').insert(row).select().single())
       if (error) throw error; qid = data.id
     } else {
-      const { error } = await supabase.from('questions').update(row).eq('id', qid)
+      let { error } = await supabase.from('questions').update(fullRow).eq('id', qid)
+      if (error && missingColumn(error)) ({ error } = await supabase.from('questions').update(row).eq('id', qid))
       if (error) throw error
       await supabase.from('question_options').delete().eq('question_id', qid)
     }

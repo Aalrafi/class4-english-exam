@@ -11,7 +11,16 @@
 -- immediate, no schedule window), so existing exams — including Wafi's
 -- Admission Model Test and Practice Exam 1 — are unaffected. No data is
 -- deleted; only a best-effort backfill of new columns from description tags.
--- NOTE: run AFTER Wafi's 19 Dec exam if preferred; nothing here is urgent.
+-- NOTE: DO NOT RUN before Wafi's 19 Dec 2026 admission exam. Run after it,
+-- following supabase/POST_EXAM_RUNBOOK.md (backup first, verify counts).
+-- Review fixes included (other-AI review 2026-12-18, 7.4/10): mandatory
+-- class+subject question-pool filtering in start_attempt (below), so a
+-- Class 8 Math exam can never pull Class 4 English questions sharing a unit
+-- number. Admission/Other exams skip the class filter (they draw from the
+-- feeder class pool, e.g. Class 4 questions for Class 5 admission) but the
+-- subject filter still applies. Untagged questions are excluded from
+-- class/subject exams (fail-safe: teacher gets a not-enough-questions error
+-- instead of wrong questions).
 
 alter table public.exams add column if not exists category text not null default 'practice';
 alter table public.exams add column if not exists exam_type text not null default 'Model Test';
@@ -65,6 +74,17 @@ exception when others then
   raise notice 'EXAMCFG backfill skipped: %', sqlerrm;
 end $$;
 
+-- Backfill question class/subject from the [Class|Subject] topic tag.
+update public.questions q set
+  class_name = coalesce(nullif(substring(q.topic from '^\[([^|\]]+)\|'), ''), q.class_name),
+  subject = coalesce(nullif(substring(q.topic from '^\[[^|\]]+\|([^\]]+)\]'), ''), q.subject)
+where q.topic like '[%|%]%';
+-- Legacy bank (Units 1-18, imported before tagging) is Class 4 English.
+-- Verify with the count query in POST_EXAM_RUNBOOK.md before running; if any
+-- untagged non-Class-4-English questions exist, tag them first instead.
+update public.questions set class_name = 'Class 4', subject = 'English'
+where class_name = '' and subject = '' and unit between 1 and 18;
+
 create or replace function public.start_attempt(p_exam_id uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -98,6 +118,11 @@ begin
     from public.questions q
     join public.exam_units eu on eu.exam_id = p_exam_id and eu.unit = q.unit
     where q.is_active and q.level = any(v_exam.difficulties) and q.type = any(v_exam.question_types)
+      -- Mandatory class+subject pool filtering (review must-fix). Class
+      -- filter applies only to Class 1-12 exams; Admission/Other/blank draw
+      -- from the feeder-class pool. Subject filter applies whenever set.
+      and (coalesce(v_exam.class_name,'') !~ '^Class [0-9]+$' or q.class_name = v_exam.class_name)
+      and (coalesce(v_exam.subject,'') = '' or q.subject = v_exam.subject)
     order by seq
     limit v_exam.question_count
   ), numbered as (select id, type, seq as pos from pool)
