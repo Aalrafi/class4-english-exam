@@ -20,10 +20,23 @@ const uid = () => Math.random().toString(36).slice(2, 10)
 type DemoApi = typeof import('./lib/demoStore')
 const EMPTY_DEMO_DB: DemoDb = { questions: [], exams: [], students: [], results: [], source: 'sample' }
 const fmtDate = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+export const CLASSES = ['Class 1','Class 2','Class 3','Class 4','Class 5','Class 6','Class 7','Class 8','Class 9','Class 10','Class 11','Class 12','Admission','Other']
+export const SUBJECTS = ['Bangla','English','Math','Science','Social Science','Religion','ICT','General Knowledge','Other']
+// Class/subject are stored as a tag at the start of description/topic so the
+// existing database needs no migration and old exams keep working unchanged.
+const TAG = /^\[([^|\]]+)\|([^\]]+)\]\s*/
+function parseTag(text: string): { className?: string; subject?: string; rest: string } {
+  const m = text.match(TAG); return m ? { className: m[1].trim(), subject: m[2].trim(), rest: text.slice(m[0].length) } : { rest: text }
+}
+function withTag(className: string, subject: string, rest: string) {
+  return className || subject ? `[${className || 'All classes'}|${subject || 'General'}] ${rest}`.trim() : rest
+}
+const examMeta = (e: Exam) => { const p = parseTag(e.description ?? ''); return [e.className ?? p.className, e.subject ?? p.subject].filter(Boolean).join(' · ') }
 
 function examFromRow(r: any, units: number[], assigned: string[] = []): Exam {
   return {
-    id: r.id, title: r.title, description: r.description ?? '', status: r.status, units,
+    id: r.id, title: r.title, description: parseTag(r.description ?? '').rest, status: r.status, units,
+    className: parseTag(r.description ?? '').className, subject: parseTag(r.description ?? '').subject,
     questionCount: r.question_count, difficulties: r.difficulties ?? ['Medium', 'Hard'],
     types: r.question_types ?? ALL_TYPES, timeLimitMinutes: r.time_limit_minutes,
     randomizeQuestions: r.randomize_questions, randomizeOptions: r.randomize_options,
@@ -127,7 +140,8 @@ export default function App() {
       (asg.data ?? []).filter((a: any) => a.exam_id === r.id).map((a: any) => a.student_id))))
     setStudents((stu.data ?? []).map((s: any) => ({ id: s.id, examId: s.exam_id, displayName: s.display_name, className: s.class_name, isActive: s.is_active })))
     setQuestions((qs.data ?? []).map((q: any) => ({
-      id: q.id, sourceId: q.source_id ?? undefined, unit: q.unit, level: q.level, type: q.type, topic: q.topic,
+      id: q.id, sourceId: q.source_id ?? undefined, unit: q.unit, level: q.level, type: q.type, topic: parseTag(q.topic ?? '').rest,
+      className: parseTag(q.topic ?? '').className, subject: parseTag(q.topic ?? '').subject,
       en: q.prompt_en, bn: q.prompt_bn, answer: q.answer_text, explanation: q.explanation_bn,
       options: q.type === 'MCQ' ? (opts.data ?? []).filter((o: any) => o.question_id === q.id).map((o: any) => o.option_text) : undefined,
     })))
@@ -212,7 +226,7 @@ export default function App() {
     <div className="no-print flex items-center gap-2">
       {!online && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">Offline</span>}
       {session.mode === 'demo' && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">DEMO</span>}
-      <button className={btnSoft} onClick={logout}>Log out</button>
+      <button className={btnSoft} onClick={logout}>লগ আউট</button>
     </div>
   ) : undefined
 
@@ -229,23 +243,23 @@ export default function App() {
   if (view === 'instructions' && selectedExam) {
     const pool = questions.filter((q) => selectedExam.units.includes(q.unit) && selectedExam.difficulties.includes(q.level) && selectedExam.types.includes(q.type)).length
     return (
-      <Shell title="Before you start" subtitle={session.name} right={headerRight}>
+      <Shell title="শুরু করার আগে" subtitle={session.name} right={headerRight}>
         <div className={`${cardCls} space-y-4`}>
           <h1 className="text-2xl font-extrabold">{selectedExam.title}</h1>
           {selectedExam.description && <p className="text-slate-600">{selectedExam.description}</p>}
           <ul className="space-y-2 text-base">
-            <li>📝 <b>{selectedExam.questionCount} questions</b> · Units {selectedExam.units.join(', ')}</li>
-            <li>⏱️ {selectedExam.timeLimitMinutes ? <><b>{selectedExam.timeLimitMinutes} minutes</b> — the exam submits when time ends.</> : 'No time limit.'}</li>
-            <li>🇧🇩 Tap <b>“বাংলা দেখাও”</b> if you need the Bengali meaning. Your teacher can see when you use it.</li>
-            <li>💾 Answers save automatically on this phone, even if internet stops.</li>
-            <li>✅ You can submit <b>only once</b>. Check unanswered questions before submitting.</li>
+            <li>📝 <b>{selectedExam.questionCount} টি প্রশ্ন</b>{examMeta(selectedExam) ? ` · ${examMeta(selectedExam)}` : ''} · Chapter/Unit {selectedExam.units.join(', ')}</li>
+            <li>⏱️ {selectedExam.timeLimitMinutes ? <><b>{selectedExam.timeLimitMinutes} মিনিট</b> — সময় শেষ হলে নিজে নিজে জমা হয়ে যাবে।</> : 'সময়ের কোনো সীমা নেই।'}</li>
+            <li>🇧🇩 বাংলা অর্থ লাগলে <b>“বাংলা দেখাও”</b> চাপ দাও। শিক্ষক দেখতে পাবেন তুমি কখন ব্যবহার করেছো।</li>
+            <li>💾 উত্তর নিজে নিজে এই ফোনে সেভ হয়ে যাবে, ইন্টারনেট বন্ধ হলেও।</li>
+            <li>✅ <b>একবারই</b> জমা দেওয়া যাবে। জমা দেওয়ার আগে বাকি প্রশ্নগুলো দেখে নাও।</li>
           </ul>
           {session.mode === 'demo' && pool < selectedExam.questionCount && (
             <Notice kind="warn">Teacher note (demo): only {pool} questions match this exam, but {selectedExam.questionCount} are needed. Edit the exam first.</Notice>
           )}
           {error && <Notice kind="error">{error}</Notice>}
-          <button className={btnPrimary} disabled={loading} onClick={() => startExam(selectedExam)}>{loading ? 'Starting…' : 'Start exam ▶'}</button>
-          <button className={`${btnSoft} w-full`} onClick={() => { setError(''); setView('student') }}>← Back</button>
+          <button className={btnPrimary} disabled={loading} onClick={() => startExam(selectedExam)}>{loading ? 'শুরু হচ্ছে…' : 'পরীক্ষা শুরু করো ▶'}</button>
+          <button className={`${btnSoft} w-full`} onClick={() => { setError(''); setView('student') }}>← ফিরে যাও</button>
         </div>
       </Shell>
     )
@@ -253,7 +267,7 @@ export default function App() {
 
   if (view === 'result' && result) {
     return (
-      <Shell title="Your result" subtitle={session.name} right={headerRight}>
+      <Shell title="তোমার ফলাফল" subtitle={session.name} right={headerRight}>
         <ResultScreen result={result} onBack={() => setView(session.role === 'teacher' ? 'teacher' : 'student')} />
       </Shell>
     )
@@ -279,26 +293,26 @@ export default function App() {
   const myResults = session.mode === 'demo' ? db.results.filter((r) => r.studentExamId === session.examId) : []
   const submittedExamIds = new Set(session.mode === 'demo' ? myResults.map((r) => r.examId) : resultRows.filter((r) => r.status === 'submitted').map((r) => r.exam_id))
   return (
-    <Shell title={`Hello, ${session.name.split(' ')[0]}! 👋`} subtitle={`Exam ID: ${session.examId}${session.mode === 'demo' ? ' · local demo' : ''}`} right={headerRight}>
+    <Shell title={`আসসালামু আলাইকুম, ${session.name.split(' ')[0]}!`} subtitle={`পরীক্ষার আইডি: ${session.examId}${session.mode === 'demo' ? ' · local demo' : ''}`} right={headerRight}>
       <div className="space-y-6">
         {error && <Notice kind="error">{error}</Notice>}
         <section>
-          <h2 className="mb-3 text-lg font-extrabold">My exams</h2>
-          {myExams.length === 0 ? <Empty title="No exams yet" hint="Your teacher will assign an exam soon." /> : (
+          <h2 className="mb-3 text-lg font-extrabold">আমার পরীক্ষা</h2>
+          {myExams.length === 0 ? <Empty title="এখনো কোনো পরীক্ষা নেই" hint="শিক্ষক শীঘ্রই পরীক্ষা দেবেন।" /> : (
             <div className="space-y-3">
               {myExams.map((e) => (
                 <div key={e.id} className={cardCls}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-lg font-bold">{e.title}</p>
-                      <p className="mt-1 text-sm text-slate-500">{e.questionCount} questions · Units {e.units.join(', ')}{e.timeLimitMinutes ? ` · ${e.timeLimitMinutes} min` : ''}</p>
+                      <p className="mt-1 text-sm text-slate-500">{examMeta(e) ? `${examMeta(e)} · ` : ''}{e.questionCount} টি প্রশ্ন · অধ্যায়/ইউনিট {e.units.join(', ')}{e.timeLimitMinutes ? ` · ${e.timeLimitMinutes} min` : ''}</p>
                     </div>
                     {submittedExamIds.has(e.id)
-                      ? <span className="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Done ✓</span>
-                      : <span className="shrink-0 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800">Ready</span>}
+                      ? <span className="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">শেষ ✓</span>
+                      : <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">প্রস্তুত</span>}
                   </div>
                   {!submittedExamIds.has(e.id) && (
-                    <button className={`${btnPrimary} mt-4`} onClick={() => { setSelectedExam(e); setError(''); setView('instructions') }}>Open exam</button>
+                    <button className={`${btnPrimary} mt-4`} onClick={() => { setSelectedExam(e); setError(''); setView('instructions') }}>পরীক্ষা খোলো</button>
                   )}
                 </div>
               ))}
@@ -306,22 +320,22 @@ export default function App() {
           )}
         </section>
         <section>
-          <h2 className="mb-3 text-lg font-extrabold">My past results</h2>
+          <h2 className="mb-3 text-lg font-extrabold">আমার আগের ফলাফল</h2>
           {session.mode === 'demo' ? (
-            myResults.length === 0 ? <Empty title="No results yet" hint="Finish an exam to see your score here." /> : (
+            myResults.length === 0 ? <Empty title="এখনো ফলাফল নেই" hint="পরীক্ষা শেষ করলে এখানে নম্বর দেখবে।" /> : (
               <div className="space-y-3">{myResults.map((r) => (
                 <button key={r.attemptId} className={`${cardCls} w-full text-left`} onClick={() => openResult(r.attemptId)}>
                   <p className="font-bold">{r.examTitle}</p>
-                  <p className="text-sm text-slate-500">{fmtDate(r.submittedAt)} · <b className="text-violet-800">{r.obtainedMarks}/{r.totalMarks} ({r.percentage}%)</b></p>
+                  <p className="text-sm text-slate-500">{fmtDate(r.submittedAt)} · <b className="text-[#0f2a4a]">{r.obtainedMarks}/{r.totalMarks} ({r.percentage}%)</b></p>
                 </button>))}</div>
             )
           ) : (
             resultRows.filter((r) => r.status === 'submitted').length === 0
-              ? <Empty title="No results yet" hint="Finish an exam to see your score here." />
+              ? <Empty title="এখনো ফলাফল নেই" hint="পরীক্ষা শেষ করলে এখানে নম্বর দেখবে।" />
               : <div className="space-y-3">{resultRows.filter((r) => r.status === 'submitted').map((r) => (
                   <button key={r.id} className={`${cardCls} w-full text-left`} onClick={() => openResult(r.id)}>
                     <p className="font-bold">{exams.find((e) => e.id === r.exam_id)?.title ?? 'Exam'}</p>
-                    <p className="text-sm text-slate-500">{r.submitted_at ? fmtDate(r.submitted_at) : ''} · <b className="text-violet-800">{r.obtained_marks}/{r.total_marks} ({r.percentage}%)</b></p>
+                    <p className="text-sm text-slate-500">{r.submitted_at ? fmtDate(r.submitted_at) : ''} · <b className="text-[#0f2a4a]">{r.obtained_marks}/{r.total_marks} ({r.percentage}%)</b></p>
                   </button>))}</div>
           )}
         </section>
@@ -355,7 +369,7 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
           throw new Error('Wrong demo teacher email or password. See the demo box below.')
         }
         const stu = db.students.find((s) => s.examId.toLowerCase() === examId.trim().toLowerCase() && s.pin === pin && s.isActive)
-        if (!stu) throw new Error('Exam ID or PIN is wrong. Check and try again.')
+        if (!stu) throw new Error('পরীক্ষার আইডি বা পিন ভুল হয়েছে। দেখে আবার চেষ্টা করো।')
         onDemo({ mode: 'demo', role: 'student', name: stu.displayName, examId: stu.examId, studentId: stu.id }); return
       }
       if (!supabase) throw new Error('The exam server is not set up yet. Please tell your teacher.')
@@ -363,7 +377,7 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
         if (!isValidExamId(examId)) throw new Error('Write your Exam ID correctly (example: S1001).')
         if (!pin) throw new Error('Write your PIN.')
         const { error } = await supabase.auth.signInWithPassword({ email: studentAuthEmail(examId), password: pin })
-        if (error) throw new Error('Exam ID or PIN is wrong. Check and try again.')
+        if (error) throw new Error('পরীক্ষার আইডি বা পিন ভুল হয়েছে। দেখে আবার চেষ্টা করো।')
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
         if (error) throw new Error('Email or password is wrong.')
@@ -373,12 +387,12 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
   }
 
   return (
-    <Shell title="Class 4 English" subtitle="Admission preparation exam portal">
+    <Shell title="Exam Portal" subtitle="পরীক্ষা কেন্দ্র">
       <div className="space-y-4 pt-4">
         <div className="text-center">
-          <p className="text-5xl" aria-hidden>📘</p>
-          <h1 className="mt-2 text-3xl font-extrabold">English Exam Portal</h1>
-          <p className="mt-1 text-slate-500">Class 4 English · NCTB Units 1–18 · Class 5 admission practice</p>
+          <h1 className="text-3xl font-extrabold tracking-tight">Exam Portal</h1>
+          <p className="bn mt-1 text-slate-500">সব ক্লাস, সব বিষয় — এক জায়গায় পরীক্ষা</p>
+          <p className="text-sm text-slate-400">All classes · All subjects · One exam website</p>
         </div>
         {!online && <Notice kind="warn">You are offline. Connect to the internet to log in.</Notice>}
         {!supabaseConfigured && !demoEnabled && (
@@ -388,16 +402,16 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
         <div className="grid grid-cols-2 gap-2 rounded-3xl bg-white p-2 ring-1 ring-slate-200" role="tablist" aria-label="Login type">
           {(['student', 'teacher'] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr('') }}
-              className={`min-h-[52px] rounded-2xl text-base font-bold capitalize ${tab === t ? 'bg-violet-700 text-white' : 'text-slate-600'}`}>
-              {t === 'student' ? '🎒 Student' : '👩‍🏫 Teacher'}
+              className={`min-h-[52px] rounded-2xl text-base font-bold capitalize ${tab === t ? 'bg-[#0f2a4a] text-white' : 'text-slate-600'}`}>
+              {t === 'student' ? 'Student · শিক্ষার্থী' : 'Teacher'}
             </button>
           ))}
         </div>
         <form className={`${cardCls} space-y-4`} onSubmit={(e) => { e.preventDefault(); login() }}>
           {tab === 'student' ? (<>
-            <div><label className={labelCls} htmlFor="examId">Exam ID</label>
+            <div><label className={labelCls} htmlFor="examId">পরীক্ষার আইডি (Exam ID)</label>
               <input id="examId" className={inputCls} value={examId} onChange={(e) => setExamId(e.target.value)} placeholder="Example: S1001" autoComplete="username" /></div>
-            <div><label className={labelCls} htmlFor="pin">PIN (secret number)</label>
+            <div><label className={labelCls} htmlFor="pin">পিন (গোপন নম্বর)</label>
               <input id="pin" className={inputCls} type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="••••••" autoComplete="current-password" /></div>
           </>) : (<>
             <div><label className={labelCls} htmlFor="email">Teacher email</label>
@@ -406,8 +420,9 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
               <input id="password" className={inputCls} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" /></div>
           </>)}
           {err && <Notice kind="error">{err}</Notice>}
-          <button className={btnPrimary} disabled={busy} type="submit">{busy ? 'Logging in…' : 'Log in'}</button>
-          <p className="text-center text-xs text-slate-400">Forgot your PIN? Ask your teacher — only the teacher can reset it.</p>
+          <button className={btnPrimary} disabled={busy} type="submit">{busy ? 'ঢুকছে…' : 'লগ ইন করো'}</button>
+          <p className="text-center text-xs text-slate-400">পিন ভুলে গেছো? শিক্ষককে বলো — শুধু শিক্ষকই নতুন পিন দিতে পারবেন।</p>
+          <p className="text-center text-[11px] text-slate-300">Exam Portal v2.0</p>
         </form>
         {useDemo && (
           <Notice kind="warn">
@@ -476,23 +491,23 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
 
   return (
     <Shell title={attempt.exam.title} subtitle={`${session.name} · ${session.examId ?? ''}`}
-      right={<span className={`rounded-full px-4 py-2 text-base font-extrabold ${remaining !== null && remaining < 120 ? 'bg-red-100 text-red-700' : 'bg-violet-100 text-violet-800'}`}>⏱️ {mm}:{ss}</span>}>
+      right={<span className={`rounded-full px-4 py-2 text-base font-extrabold ${remaining !== null && remaining < 120 ? 'bg-red-100 text-red-700' : 'bg-violet-100 text-[#0f2a4a]'}`}>⏱️ {mm}:{ss}</span>}>
       <div className="space-y-4">
         {!online && <Notice kind="warn">Internet is off. Keep answering — answers are saved on this phone and will sync when internet returns. Do not close the page before submitting.</Notice>}
         {error && <Notice kind="error">{error}</Notice>}
         <div>
           <div className="mb-1 flex justify-between text-sm font-semibold">
-            <span>Question {idx + 1} of {attempt.paper.length}</span>
-            <span className="text-slate-500">{answered} answered · {unanswered} left</span>
+            <span>প্রশ্ন {idx + 1} / {attempt.paper.length}</span>
+            <span className="text-slate-500">{answered}টি দেওয়া হয়েছে · {unanswered}টি বাকি</span>
           </div>
           <div className="h-3 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={answered} aria-valuemax={attempt.paper.length}>
-            <div className="h-full rounded-full bg-violet-600 transition-all" style={{ width: `${(answered / attempt.paper.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-[#0f2a4a] transition-all" style={{ width: `${(answered / attempt.paper.length) * 100}%` }} />
           </div>
         </div>
 
         <div className={`${cardCls} space-y-4`}>
           <div className="flex flex-wrap gap-2 text-xs font-bold">
-            <span className="rounded-full bg-violet-100 px-3 py-1 text-violet-800">Unit {q.unit}</span>
+            <span className="rounded-full bg-violet-100 px-3 py-1 text-[#0f2a4a]">Chapter/Unit {q.unit}</span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{q.type}</span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{q.level}</span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{q.topic}</span>
@@ -500,7 +515,7 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
           <p className="text-xl font-bold leading-relaxed">{q.en}</p>
           {showBn[q.questionId]
             ? <p className="bn rounded-2xl bg-amber-50 px-4 py-3 text-lg text-amber-900 ring-1 ring-amber-200">{q.bn}</p>
-            : <button className={btnSoft} onClick={revealBn}>🇧🇩 বাংলা দেখাও (Bengali meaning)</button>}
+            : <button className={btnSoft} onClick={revealBn}>🇧🇩 বাংলা দেখাও</button>}
 
           {q.type === 'MCQ' && q.options ? (
             <div className="space-y-3" role="radiogroup" aria-label="Answer options">
@@ -508,8 +523,8 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
                 const active = attempt.answers[q.questionId] === o.label
                 return (
                   <button key={o.label} role="radio" aria-checked={active} onClick={() => setAnswer(o.label)}
-                    className={`flex min-h-[60px] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-lg ring-2 transition ${active ? 'bg-violet-700 text-white ring-violet-700' : 'bg-white ring-slate-200 hover:ring-violet-400'}`}>
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-extrabold ${active ? 'bg-white text-violet-800' : 'bg-violet-100 text-violet-800'}`}>{o.label}</span>
+                    className={`flex min-h-[60px] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-lg ring-2 transition ${active ? 'bg-[#0f2a4a] text-white ring-[#0f2a4a]' : 'bg-white ring-slate-200 hover:ring-slate-400'}`}>
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-extrabold ${active ? 'bg-white text-[#0f2a4a]' : 'bg-violet-100 text-[#0f2a4a]'}`}>{o.label}</span>
                     <span>{o.text}</span>
                   </button>
                 )
@@ -519,52 +534,52 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
             <div className="grid grid-cols-2 gap-3">
               {['True', 'False'].map((v) => (
                 <button key={v} onClick={() => setAnswer(v)} aria-pressed={attempt.answers[q.questionId] === v}
-                  className={`min-h-[64px] rounded-2xl text-xl font-extrabold ring-2 ${attempt.answers[q.questionId] === v ? 'bg-violet-700 text-white ring-violet-700' : 'bg-white ring-slate-200'}`}>{v}</button>
+                  className={`min-h-[64px] rounded-2xl text-xl font-extrabold ring-2 ${attempt.answers[q.questionId] === v ? 'bg-[#0f2a4a] text-white ring-[#0f2a4a]' : 'bg-white ring-slate-200'}`}>{v}</button>
               ))}
             </div>
           ) : (
             <div>
-              <label className={labelCls} htmlFor="answer">Your answer</label>
+              <label className={labelCls} htmlFor="answer">তোমার উত্তর</label>
               <input id="answer" className={`${inputCls} text-lg`} value={attempt.answers[q.questionId] ?? ''}
-                onChange={(e) => setAnswer(e.target.value)} placeholder="Type your answer here…" autoComplete="off" />
+                onChange={(e) => setAnswer(e.target.value)} placeholder="এখানে উত্তর লেখো…" autoComplete="off" />
               <p className="mt-1 text-xs text-slate-400">Capital letters and full stops do not matter.</p>
             </div>
           )}
         </div>
 
         <div className="flex gap-3">
-          <button className={`${btnSoft} flex-1`} disabled={idx === 0} onClick={() => setIdx(idx - 1)}>← Previous</button>
+          <button className={`${btnSoft} flex-1`} disabled={idx === 0} onClick={() => setIdx(idx - 1)}>← আগের প্রশ্ন</button>
           {idx < attempt.paper.length - 1
-            ? <button className={`${btnPrimary} flex-1`} onClick={() => setIdx(idx + 1)}>Next →</button>
-            : <button className={`${btnPrimary} flex-1 !bg-emerald-600`} onClick={() => setConfirm(true)}>Finish & submit ✓</button>}
+            ? <button className={`${btnPrimary} flex-1`} onClick={() => setIdx(idx + 1)}>পরের প্রশ্ন →</button>
+            : <button className={`${btnPrimary} flex-1 !bg-emerald-600`} onClick={() => setConfirm(true)}>শেষ করে জমা দাও ✓</button>}
         </div>
 
         <div className={cardCls}>
-          <p className="mb-3 text-sm font-bold text-slate-600">All questions (tap a number to jump)</p>
+          <p className="mb-3 text-sm font-bold text-slate-600">সব প্রশ্ন (নম্বরে চাপ দিলে সেই প্রশ্নে যাবে)</p>
           <div className="flex flex-wrap gap-2">
             {attempt.paper.map((p, i) => {
               const done = (attempt.answers[p.questionId] ?? '').trim()
               return (
                 <button key={p.questionId} onClick={() => setIdx(i)} aria-label={`Question ${i + 1}${done ? ', answered' : ', not answered'}`}
-                  className={`h-11 w-11 rounded-xl text-sm font-extrabold ring-2 ${i === idx ? 'ring-violet-700' : 'ring-transparent'} ${done ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{i + 1}</button>
+                  className={`h-11 w-11 rounded-xl text-sm font-extrabold ring-2 ${i === idx ? 'ring-[#0f2a4a]' : 'ring-transparent'} ${done ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{i + 1}</button>
               )
             })}
           </div>
-          <button className={`${btnPrimary} mt-4 !bg-emerald-600`} onClick={() => setConfirm(true)}>Submit exam</button>
+          <button className={`${btnPrimary} mt-4 !bg-emerald-600`} onClick={() => setConfirm(true)}>পরীক্ষা জমা দাও</button>
         </div>
       </div>
 
       {confirm && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Submit confirmation">
           <div className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-xl">
-            <h2 className="text-xl font-extrabold">Submit your exam?</h2>
-            <p>You answered <b>{answered}</b> of <b>{attempt.paper.length}</b> questions.
-              {unanswered > 0 && <> <span className="font-bold text-red-600">{unanswered} question(s) are still blank.</span></>}
+            <h2 className="text-xl font-extrabold">পরীক্ষা জমা দেবে?</h2>
+            <p>তুমি <b>{attempt.paper.length}</b>টির মধ্যে <b>{answered}</b>টি প্রশ্নের উত্তর দিয়েছো।
+              {unanswered > 0 && <> <span className="font-bold text-red-600">{unanswered}টি প্রশ্ন এখনো খালি।</span></>}
             </p>
-            <p className="text-sm text-slate-500">After submitting you cannot change answers. You will see your score and explanations.</p>
+            <p className="text-sm text-slate-500">জমা দেওয়ার পর উত্তর বদলানো যাবে না। তারপর নম্বর আর ব্যাখ্যা দেখতে পাবে।</p>
             <button className={`${btnPrimary} !bg-emerald-600`} disabled={loading}
-              onClick={() => { submittedRef.current = true; onSubmit() }}>{loading ? 'Submitting…' : 'Yes, submit ✓'}</button>
-            <button className={`${btnSoft} w-full`} disabled={loading} onClick={() => setConfirm(false)}>← Go back and check</button>
+              onClick={() => { submittedRef.current = true; onSubmit() }}>{loading ? 'জমা হচ্ছে…' : 'হ্যাঁ, জমা দাও ✓'}</button>
+            <button className={`${btnSoft} w-full`} disabled={loading} onClick={() => setConfirm(false)}>← ফিরে গিয়ে দেখে নাও</button>
           </div>
         </div>
       )}
@@ -585,7 +600,7 @@ function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => vo
         <p className="text-5xl" aria-hidden>{result.percentage >= 80 ? '🏆' : result.percentage >= 50 ? '🌟' : '💪'}</p>
         <h1 className="mt-2 text-2xl font-extrabold">{result.examTitle}</h1>
         <p className="text-sm text-slate-500">{result.studentName} · Exam ID {result.studentExamId} · {fmtDate(result.submittedAt)}</p>
-        <p className="mt-4 text-5xl font-extrabold text-violet-800">{result.obtainedMarks}<span className="text-2xl text-slate-400">/{result.totalMarks}</span></p>
+        <p className="mt-4 text-5xl font-extrabold text-[#0f2a4a]">{result.obtainedMarks}<span className="text-2xl text-slate-400">/{result.totalMarks}</span></p>
         <p className="text-lg font-bold">{result.percentage}%</p>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
           <div className="rounded-2xl bg-emerald-50 py-3"><p className="text-xl font-extrabold text-emerald-700">{result.correct}</p>Correct</div>
@@ -597,8 +612,8 @@ function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => vo
       </div>
 
       <div className={`${cardCls} space-y-4`}>
-        <h2 className="text-lg font-extrabold">Unit-wise performance</h2>
-        {result.unitBreakdown.map((u) => <Bar key={u.unit} label={`Unit ${u.unit}`} correct={u.correct} total={u.total} />)}
+        <h2 className="text-lg font-extrabold">Chapter/Unit-wise performance</h2>
+        {result.unitBreakdown.map((u) => <Bar key={u.unit} label={`Chapter/Unit ${u.unit}`} correct={u.correct} total={u.total} />)}
         <h2 className="pt-2 text-lg font-extrabold">Difficulty</h2>
         {result.difficultyBreakdown.map((d) => <Bar key={d.level} label={d.level} correct={d.correct} total={d.total} />)}
         {result.weakTopics.length > 0 && (<>
@@ -606,7 +621,7 @@ function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => vo
           <div className="flex flex-wrap gap-2">
             {result.weakTopics.map((t) => (
               <span key={`${t.unit}-${t.topic}`} className="rounded-full bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-900">
-                Unit {t.unit} · {t.topic} ({t.correct}/{t.total})
+                Chapter/Unit {t.unit} · {t.topic} ({t.correct}/{t.total})
               </span>
             ))}
           </div>
@@ -623,12 +638,12 @@ function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => vo
         <h2 className="text-lg font-extrabold">Review — {wrong.length === 0 ? 'everything correct! 🎉' : 'learn from mistakes'}</h2>
         {result.review.map((r) => (
           <div key={r.questionId} className={`${cardCls} border-l-8 ${r.isCorrect ? '!border-l-emerald-500' : '!border-l-red-500'}`}>
-            <p className="text-xs font-bold text-slate-500">Q{r.position} · Unit {r.unit} · {r.topic} · {r.level} {r.translationRevealed ? '· 🇧🇩 translation used' : ''}</p>
+            <p className="text-xs font-bold text-slate-500">Q{r.position} · Chapter/Unit {r.unit} · {r.topic} · {r.level} {r.translationRevealed ? '· 🇧🇩 translation used' : ''}</p>
             <p className="mt-1 text-lg font-bold">{r.isCorrect ? '✅' : '❌'} {r.en}</p>
             <p className="bn text-slate-500">{r.bn}</p>
             <p className="mt-2">Your answer: <b className={r.isCorrect ? 'text-emerald-700' : 'text-red-700'}>{r.studentAnswer || '(blank)'}</b></p>
             {!r.isCorrect && <p>Correct answer: <b className="text-emerald-700">{r.correctAnswer}</b></p>}
-            <p className="bn mt-2 rounded-2xl bg-violet-50 px-4 py-3 text-violet-950">💡 {r.explanation}</p>
+            <p className="bn mt-2 rounded-2xl bg-slate-50 px-4 py-3 text-slate-800">💡 {r.explanation}</p>
           </div>
         ))}
       </section>
@@ -690,7 +705,7 @@ function TeacherArea(props: {
       <nav className="no-print flex gap-2 overflow-x-auto pb-1" aria-label="Teacher sections">
         {([['overview', '📊 Overview'], ['exams', '📝 Exams'], ['questions', '❓ Questions'], ['students', '🎒 Students'], ['results', '🏆 Results']] as const).map(([t, label]) => (
           <button key={t} onClick={() => setTab(t)}
-            className={`min-h-[48px] shrink-0 rounded-2xl px-4 text-sm font-bold ${tab === t ? 'bg-violet-700 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>{label}</button>
+            className={`min-h-[48px] shrink-0 rounded-2xl px-4 text-sm font-bold ${tab === t ? 'bg-[#0f2a4a] text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>{label}</button>
         ))}
       </nav>
 
@@ -704,8 +719,8 @@ function TeacherArea(props: {
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
             <div className={`${cardCls} space-y-3`}>
-              <h2 className="text-lg font-extrabold">Unit-wise performance (all students)</h2>
-              {demo ? (unitAgg.length ? unitAgg.map((u) => <Bar key={u.unit} label={`Unit ${u.unit}`} correct={u.correct} total={u.total} />)
+              <h2 className="text-lg font-extrabold">Chapter/Unit-wise performance (all students)</h2>
+              {demo ? (unitAgg.length ? unitAgg.map((u) => <Bar key={u.unit} label={`Chapter/Unit ${u.unit}`} correct={u.correct} total={u.total} />)
                 : <p className="text-sm text-slate-500">No submissions yet.</p>)
                 : <p className="text-sm text-slate-500">Open a result in the Results tab for unit-wise detail, or export from Supabase (see README analytics queries).</p>}
               {translationTotal !== null && <p className="pt-1 text-sm text-slate-600">🇧🇩 Bengali translation revealed <b>{translationTotal}</b> time(s) across all submissions.</p>}
@@ -723,7 +738,7 @@ function TeacherArea(props: {
               <ul className="divide-y divide-slate-100">{[...demoResults].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).slice(0, 8).map((r) => (
                 <li key={r.attemptId} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <span><b>{r.studentName}</b> ({r.studentExamId}) · {r.examTitle}<br /><span className="text-sm text-slate-500">{fmtDate(r.submittedAt)} · 🇧🇩 ×{r.translationCount}</span></span>
-                  <span className="flex items-center gap-2"><b className="text-violet-800">{r.percentage}%</b>
+                  <span className="flex items-center gap-2"><b className="text-[#0f2a4a]">{r.percentage}%</b>
                     <button className={btnSoft} onClick={() => props.openResult(r.attemptId)}>Report</button></span>
                 </li>))}</ul>
             ) : <p className="text-sm text-slate-500">No submissions yet.</p>)
@@ -731,7 +746,7 @@ function TeacherArea(props: {
               <ul className="divide-y divide-slate-100">{props.resultRows.slice(0, 8).map((r) => (
                 <li key={r.attempt_id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <span><b>{r.student_name}</b> ({r.student_exam_id}) · {r.exam_title}<br /><span className="text-sm text-slate-500">{r.submitted_at ? fmtDate(r.submitted_at) : ''}</span></span>
-                  <span className="flex items-center gap-2"><b className="text-violet-800">{r.percentage}%</b>
+                  <span className="flex items-center gap-2"><b className="text-[#0f2a4a]">{r.percentage}%</b>
                     <button className={btnSoft} onClick={() => props.openResult(r.attempt_id)}>Report</button></span>
                 </li>))}</ul>
             ) : <p className="text-sm text-slate-500">No submissions yet.</p>)}
@@ -756,7 +771,7 @@ function TeacherArea(props: {
                           rs.map((r: any) => (
                             <div key={r.attemptId ?? r.attempt_id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                               <span>{r.examTitle ?? r.exam_title} · {fmtDate(r.submittedAt ?? r.submitted_at)} · <b>{r.percentage}%</b>
-                                {demo && <> · 🇧🇩 ×{r.translationCount} · weak: {r.weakTopics.slice(0, 3).map((t: any) => `U${t.unit} ${t.topic}`).join(', ') || 'none'}</>}</span>
+                                {demo && <> · 🇧🇩 ×{r.translationCount} · weak: {r.weakTopics.slice(0, 3).map((t: any) => `Ch.${t.unit} ${t.topic}`).join(', ') || 'none'}</>}</span>
                               <button className={btnSoft} onClick={() => props.openResult(r.attemptId ?? r.attempt_id)}>Full report</button>
                             </div>
                           ))}
@@ -811,10 +826,10 @@ function TeacherArea(props: {
 function ExamManager(props: any) {
   const { session, db, persistDemo, exams, students, questions, setMsg, setError, reloadSupabase } = props
   const demo = session.mode === 'demo'
-  const blank: Exam = { id: '', title: '', description: '', status: 'draft', units: [11, 12, 13, 14], questionCount: 20, difficulties: ['Medium', 'Hard'], types: [...ALL_TYPES], timeLimitMinutes: 30, randomizeQuestions: true, randomizeOptions: true, assignedStudentIds: students.map((s: any) => s.id) }
+  const blank: Exam = { id: '', title: '', description: '', status: 'draft', units: [1], questionCount: 20, difficulties: ['Medium', 'Hard'], types: ['MCQ'], timeLimitMinutes: null, randomizeQuestions: true, randomizeOptions: true, className: 'Class 5', subject: 'English', assignedStudentIds: [] }
   const [form, setForm] = useState<Exam | null>(null)
   const [busy, setBusy] = useState(false)
-  const poolCount = form ? questions.filter((q: Question) => form.units.includes(q.unit) && form.difficulties.includes(q.level) && form.types.includes(q.type)).length : 0
+  const poolCount = form ? questions.filter((q: Question) => form.units.includes(q.unit) && form.difficulties.includes(q.level) && form.types.includes(q.type) && (!q.subject || !form.subject || q.subject === form.subject)).length : 0
 
   async function save() {
     if (!form) return
@@ -823,10 +838,10 @@ function ExamManager(props: any) {
     setBusy(true); setError('')
     try {
       if (demo) {
-        const exam = { ...form, id: form.id || `exam-${uid()}` }
+        const exam = { ...form, description: withTag(form.className ?? '', form.subject ?? '', form.description), id: form.id || `exam-${uid()}` }
         persistDemo({ ...db, exams: form.id ? db.exams.map((e: Exam) => e.id === form.id ? exam : e) : [exam, ...db.exams] })
       } else if (supabase) {
-        const row = { title: form.title, description: form.description, status: form.status, question_count: form.questionCount, difficulties: form.difficulties, question_types: form.types, time_limit_minutes: form.timeLimitMinutes, randomize_questions: form.randomizeQuestions, randomize_options: form.randomizeOptions }
+        const row = { title: form.title, description: withTag(form.className ?? '', form.subject ?? '', form.description), status: form.status, question_count: form.questionCount, difficulties: form.difficulties, question_types: form.types, time_limit_minutes: form.timeLimitMinutes, randomize_questions: form.randomizeQuestions, randomize_options: form.randomizeOptions }
         let examId = form.id
         if (examId) { const { error } = await supabase.from('exams').update(row).eq('id', examId); if (error) throw error }
         else { const { data, error } = await supabase.from('exams').insert(row).select().single(); if (error) throw error; examId = data.id }
@@ -855,17 +870,21 @@ function ExamManager(props: any) {
 
   return (
     <div className="space-y-4">
-      <button className={btnPrimary} onClick={() => setForm({ ...blank, assignedStudentIds: students.map((s: any) => s.id) })}>+ Create exam</button>
+      <button className={btnPrimary} onClick={() => setForm({ ...blank })}>+ Create exam</button>
       {form && (
         <div className={`${cardCls} space-y-4`}>
           <h3 className="text-lg font-extrabold">{form.id ? 'Edit exam' : 'New exam'}</h3>
-          <div><label className={labelCls}>Title</label><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Units 11–14 Practice Test" /></div>
+          <div><label className={labelCls}>Title</label><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Example: Class 5 Math — Chapter 1 Test" /></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className={labelCls}>Class</label><select className={inputCls} value={form.className ?? 'Class 5'} onChange={(e) => setForm({ ...form, className: e.target.value })}>{CLASSES.map((c) => <option key={c}>{c}</option>)}</select></div>
+            <div><label className={labelCls}>Subject</label><select className={inputCls} value={form.subject ?? 'English'} onChange={(e) => setForm({ ...form, subject: e.target.value })}>{SUBJECTS.map((s) => <option key={s}>{s}</option>)}</select></div>
+          </div>
           <div><label className={labelCls}>Description / instructions</label><textarea className={inputCls} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} /></div>
           <div>
-            <span className={labelCls}>Units</span>
+            <span className={labelCls}>Chapter / Unit numbers</span>
             <div className="flex flex-wrap gap-2">{ALL_UNITS.map((u) => (
               <button key={u} onClick={() => setForm({ ...form, units: toggle(form.units, u).sort((a, b) => a - b) })}
-                className={`h-11 min-w-11 rounded-xl px-2 font-bold ${form.units.includes(u) ? 'bg-violet-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{u}</button>))}
+                className={`h-11 min-w-11 rounded-xl px-2 font-bold ${form.units.includes(u) ? 'bg-[#0f2a4a] text-white' : 'bg-slate-100 text-slate-600'}`}>{u}</button>))}
             </div>
             <p className="mt-1 text-xs text-slate-500">Questions available for this selection: <b>{poolCount}</b>{poolCount < form.questionCount && <span className="font-bold text-red-600"> — not enough for {form.questionCount} questions!</span>}</p>
           </div>
@@ -881,14 +900,14 @@ function ExamManager(props: any) {
             <span className={labelCls}>Difficulty</span>
             <div className="flex gap-2">{(['Medium', 'Hard'] as Level[]).map((l) => (
               <button key={l} onClick={() => setForm({ ...form, difficulties: toggle(form.difficulties, l) })}
-                className={`min-h-[48px] rounded-2xl px-4 font-bold ${form.difficulties.includes(l) ? 'bg-violet-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{l}</button>))}
+                className={`min-h-[48px] rounded-2xl px-4 font-bold ${form.difficulties.includes(l) ? 'bg-[#0f2a4a] text-white' : 'bg-slate-100 text-slate-600'}`}>{l}</button>))}
             </div>
           </div>
           <div>
             <span className={labelCls}>Question types</span>
             <div className="flex flex-wrap gap-2">{ALL_TYPES.map((t) => (
               <button key={t} onClick={() => setForm({ ...form, types: toggle(form.types, t) })}
-                className={`min-h-[48px] rounded-2xl px-3 text-sm font-bold ${form.types.includes(t) ? 'bg-violet-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{t}</button>))}
+                className={`min-h-[48px] rounded-2xl px-3 text-sm font-bold ${form.types.includes(t) ? 'bg-[#0f2a4a] text-white' : 'bg-slate-100 text-slate-600'}`}>{t}</button>))}
             </div>
           </div>
           <div className="flex flex-wrap gap-4 text-sm font-semibold">
@@ -919,7 +938,7 @@ function ExamManager(props: any) {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="text-lg font-bold">{e.title}</p>
-                <p className="text-sm text-slate-500">{e.questionCount} questions · Units {e.units.join(', ')} · {e.difficulties.join('/')} · {e.timeLimitMinutes ? `${e.timeLimitMinutes} min` : 'no timer'} · {e.assignedStudentIds.length} student(s)</p>
+                <p className="text-sm text-slate-500">{examMeta(e) ? `${examMeta(e)} · ` : ''}{e.questionCount} টি প্রশ্ন · অধ্যায়/ইউনিট {e.units.join(', ')} · {e.difficulties.join('/')} · {e.timeLimitMinutes ? `${e.timeLimitMinutes} min` : 'no timer'} · {e.assignedStudentIds.length} student(s)</p>
               </div>
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${e.status === 'published' ? 'bg-emerald-100 text-emerald-800' : e.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'}`}>{e.status}</span>
             </div>
@@ -954,11 +973,11 @@ function QuestionManager(props: any) {
 
   async function saveQuestion(q: Question) {
     if (demo) {
-      persistDemo({ ...db, questions: db.questions.some((x: Question) => x.id === q.id) ? db.questions.map((x: Question) => x.id === q.id ? q : x) : [q, ...db.questions] })
+      const tagged = { ...q, topic: withTag(q.className ?? '', q.subject ?? '', q.topic || 'General') }; persistDemo({ ...db, questions: db.questions.some((x: Question) => x.id === q.id) ? db.questions.map((x: Question) => x.id === q.id ? tagged : x) : [tagged, ...db.questions] })
       return
     }
     if (!supabase) return
-    const row = { unit: q.unit, level: q.level, type: q.type, topic: q.topic, prompt_en: q.en, prompt_bn: q.bn, answer_text: q.answer, explanation_bn: q.explanation, source_id: q.sourceId ?? null }
+    const row = { unit: q.unit, level: q.level, type: q.type, topic: withTag(q.className ?? '', q.subject ?? '', q.topic || 'General'), prompt_en: q.en, prompt_bn: q.bn, answer_text: q.answer, explanation_bn: q.explanation, source_id: q.sourceId ?? null }
     let qid = q.id
     if (qid.startsWith('imp-') || qid.startsWith('new-')) {
       const { data, error } = await supabase.from('questions').insert(row).select().single()
@@ -996,10 +1015,10 @@ function QuestionManager(props: any) {
     <div className="space-y-4">
       <div className={`${cardCls} space-y-3`}>
         <p className="font-bold">{questions.length} questions in the bank
-          <span className="font-normal text-slate-500"> · Units: {[...new Set<number>(questions.map((q: Question) => q.unit))].sort((a, b) => a - b).join(', ') || 'none'}</span></p>
+          <span className="font-normal text-slate-500"> · Chapters/Units: {[...new Set<number>(questions.map((q: Question) => q.unit))].sort((a, b) => a - b).join(', ') || 'none'}</span></p>
         <div className="grid gap-2 sm:grid-cols-3">
           <select className={inputCls} value={unitFilter} onChange={(e) => setUnitFilter(e.target.value)} aria-label="Filter by unit">
-            <option value="all">All units</option>{ALL_UNITS.map((u) => <option key={u} value={u}>Unit {u}</option>)}
+            <option value="all">All chapters/units</option>{ALL_UNITS.map((u) => <option key={u} value={u}>Chapter/Unit {u}</option>)}
           </select>
           <select className={inputCls} value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)} aria-label="Filter by difficulty">
             <option value="all">All difficulties</option><option>Medium</option><option>Hard</option>
@@ -1009,17 +1028,17 @@ function QuestionManager(props: any) {
           </select>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className={btnSoft} onClick={() => setForm({ id: `new-${uid()}`, unit: 11, level: 'Medium', type: 'MCQ', topic: '', en: '', bn: '', answer: 'A', explanation: '', options: ['', '', '', ''] })}>+ Add question</button>
+          <button className={btnSoft} onClick={() => setForm({ id: `new-${uid()}`, unit: 1, level: 'Medium', type: 'MCQ', topic: '', en: '', bn: '', answer: 'A', explanation: '', options: ['', '', '', ''], className: 'Class 5', subject: 'English' })}>+ Add question</button>
           <label className={`${btnSoft} cursor-pointer`}>
-            Import JSON bank (Units 1–10 etc.)
+            Import questions (JSON)
             <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && onImportFile(e.target.files[0])} />
           </label>
         </div>
         {importPreview && (
-          <div className="space-y-2 rounded-2xl bg-violet-50 p-4 ring-1 ring-violet-200">
+          <div className="space-y-2 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
             <p className="font-bold">Import preview: {importPreview.valid.length} valid, {importPreview.errors.length} problem(s)</p>
             {importPreview.errors.slice(0, 10).map((e, i) => <p key={i} className="text-sm text-red-700">• {e}</p>)}
-            {importPreview.valid.slice(0, 3).map((q) => <p key={q.id} className="text-sm">Unit {q.unit} · {q.type} · {q.en}</p>)}
+            {importPreview.valid.slice(0, 3).map((q) => <p key={q.id} className="text-sm">Chapter/Unit {q.unit} · {q.type} · {q.en}</p>)}
             <div className="flex gap-2">
               <button className={btnPrimary} disabled={busy || !importPreview.valid.length} onClick={confirmImport}>{busy ? 'Importing…' : `Import ${importPreview.valid.length} questions`}</button>
               <button className={btnSoft} onClick={() => setImportPreview(null)}>Cancel</button>
@@ -1031,14 +1050,18 @@ function QuestionManager(props: any) {
       {form && (
         <div className={`${cardCls} space-y-3`}>
           <h3 className="text-lg font-extrabold">{form.id.startsWith('new-') ? 'New question' : 'Edit question'}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className={labelCls}>Class</label><select className={inputCls} value={form.className ?? 'Class 5'} onChange={(e) => setForm({ ...form, className: e.target.value })}>{CLASSES.map((c) => <option key={c}>{c}</option>)}</select></div>
+            <div><label className={labelCls}>Subject</label><select className={inputCls} value={form.subject ?? 'English'} onChange={(e) => setForm({ ...form, subject: e.target.value })}>{SUBJECTS.map((s) => <option key={s}>{s}</option>)}</select></div>
+          </div>
           <div className="grid gap-3 sm:grid-cols-4">
-            <div><label className={labelCls}>Unit</label><select className={inputCls} value={form.unit} onChange={(e) => setForm({ ...form, unit: Number(e.target.value) })}>{ALL_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
+            <div><label className={labelCls}>Chapter / Unit</label><select className={inputCls} value={form.unit} onChange={(e) => setForm({ ...form, unit: Number(e.target.value) })}>{ALL_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</select></div>
             <div><label className={labelCls}>Level</label><select className={inputCls} value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value as Level })}><option>Medium</option><option>Hard</option></select></div>
             <div><label className={labelCls}>Type</label><select className={inputCls} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as QuestionType, options: e.target.value === 'MCQ' ? (form.options ?? ['', '', '', '']) : undefined, answer: e.target.value === 'MCQ' ? 'A' : form.answer })}>{ALL_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
             <div><label className={labelCls}>Topic</label><input className={inputCls} value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} /></div>
           </div>
-          <div><label className={labelCls}>Question (English)</label><textarea className={inputCls} rows={2} value={form.en} onChange={(e) => setForm({ ...form, en: e.target.value })} /></div>
-          <div><label className={labelCls}>Bengali translation</label><textarea className={`${inputCls} bn`} rows={2} value={form.bn} onChange={(e) => setForm({ ...form, bn: e.target.value })} /></div>
+          <div><label className={labelCls}>Question</label><textarea className={inputCls} rows={2} value={form.en} onChange={(e) => setForm({ ...form, en: e.target.value })} /></div>
+          <div><label className={labelCls}>Bangla meaning (optional)</label><textarea className={`${inputCls} bn`} rows={2} value={form.bn} onChange={(e) => setForm({ ...form, bn: e.target.value })} /></div>
           {form.type === 'MCQ' && form.options && (
             <div className="space-y-2">
               <span className={labelCls}>Options (tap the letter of the correct one)</span>
@@ -1054,7 +1077,7 @@ function QuestionManager(props: any) {
           {form.type !== 'MCQ' && (
             <div><label className={labelCls}>Correct answer (text)</label><input className={inputCls} value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} /></div>
           )}
-          <div><label className={labelCls}>Bengali explanation</label><textarea className={`${inputCls} bn`} rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} /></div>
+          <div><label className={labelCls}>Explanation (Bangla, shown after submit)</label><textarea className={`${inputCls} bn`} rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} /></div>
           <div className="flex gap-3">
             <button className={`${btnPrimary} flex-1`} disabled={busy} onClick={async () => {
               if (!form.en.trim() || !form.answer.trim() || (form.type === 'MCQ' && form.options?.some((o) => !o.trim()))) { setError('Fill the question, all options and the correct answer.'); return }
@@ -1071,7 +1094,7 @@ function QuestionManager(props: any) {
       <div className="space-y-3">
         {filtered.slice(0, 100).map((q: Question) => (
           <div key={q.id} className={cardCls}>
-            <p className="text-xs font-bold text-slate-500">Unit {q.unit} · {q.level} · {q.type} · {q.topic}</p>
+            <p className="text-xs font-bold text-slate-500">{[q.className, q.subject].filter(Boolean).join(' · ')}{q.subject ? ' · ' : ''}Chapter/Unit {q.unit} · {q.level} · {q.type} · {parseTag(q.topic).rest}</p>
             <p className="mt-1 font-bold">{q.en}</p>
             <p className="bn text-sm text-slate-500">{q.bn}</p>
             {q.options && <p className="mt-1 text-sm text-slate-600">{q.options.map((o, i) => `${'ABCD'[i]}. ${o}`).join('  ·  ')}</p>}
@@ -1092,6 +1115,7 @@ function StudentManager(props: any) {
   const [examId, setExamId] = useState('')
   const [name, setName] = useState('')
   const [pin, setPin] = useState('')
+  const [className, setClassName] = useState('Class 5')
   const [busy, setBusy] = useState(false)
 
   async function create() {
@@ -1103,9 +1127,9 @@ function StudentManager(props: any) {
     setBusy(true)
     try {
       if (demo) {
-        persistDemo({ ...db, students: [...db.students, { id: `stu-${uid()}`, examId: examId.trim(), displayName: name.trim(), className: 'Class 4', isActive: true, pin }] })
+        persistDemo({ ...db, students: [...db.students, { id: `stu-${uid()}`, examId: examId.trim(), displayName: name.trim(), className, isActive: true, pin }] })
       } else if (supabase) {
-        const { data, error } = await supabase.functions.invoke('create-student', { body: { action: 'create', examId: examId.trim(), pin, displayName: name.trim() } })
+        const { data, error } = await supabase.functions.invoke('create-student', { body: { action: 'create', examId: examId.trim(), pin, displayName: name.trim(), className } })
         if (error) throw new Error(`Could not create student: ${error.message}. Is the create-student Edge Function deployed? (see README)`)
         if (data?.error) throw new Error(data.error)
         await reloadSupabase()
@@ -1131,9 +1155,10 @@ function StudentManager(props: any) {
     <div className="space-y-4">
       <div className={`${cardCls} space-y-3`}>
         <h3 className="text-lg font-extrabold">Add a student</h3>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <div><label className={labelCls}>Exam ID</label><input className={inputCls} value={examId} onChange={(e) => setExamId(e.target.value)} placeholder="S1003" /></div>
           <div><label className={labelCls}>Student name</label><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" /></div>
+          <div><label className={labelCls}>Class</label><select className={inputCls} value={className} onChange={(e) => setClassName(e.target.value)}>{CLASSES.map((c) => <option key={c}>{c}</option>)}</select></div>
           <div><label className={labelCls}>Student code (6+ digits)</label><input className={inputCls} type="text" autoComplete="off" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="123456" /></div>
         </div>
         <p className="text-xs text-slate-500">{demo
@@ -1146,7 +1171,7 @@ function StudentManager(props: any) {
         <ul className="divide-y divide-slate-100">
           {students.map((s: StudentRecord) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <span><b>{s.displayName}</b> <span className="text-slate-500">· Exam ID {s.examId} · {s.className ?? 'Class 4'}{s.isActive ? '' : ' · inactive'}</span></span>
+              <span><b>{s.displayName}</b> <span className="text-slate-500">· Exam ID {s.examId} · {s.className ?? ''}{s.isActive ? '' : ' · inactive'}</span></span>
               <button className={btnSoft} onClick={() => resetPin(s)}>Reset PIN</button>
             </li>
           ))}

@@ -1,10 +1,5 @@
 @import "tailwindcss";
-
 :root { color-scheme: light; }
-body { background: #f6f4fb; color: #1e1b2e; font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+body { background: #f7f8fa; color: #14202e; font-family: "Hind Siliguri", "Noto Sans Bengali", "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
 .bn { font-family: "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif; }
-@media print {
-  .no-print { display: none !important; }
-  body { background: white; }
-  .print-area { box-shadow: none !important; }
-}
+@media print { .no-print { display:none !important; } body{background:white;} .print-area{box-shadow:none !important;} }

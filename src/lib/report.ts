@@ -8,7 +8,7 @@ export function fmtDuration(sec?: number | null): string {
 export function buildReportText(r: ExamResult): string {
   const date = new Date(r.submittedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
   const lines = [
-    `📘 Class 4 English — Exam Report`,
+    `Exam Portal — ফলাফল`,
     `Student: ${r.studentName} (Exam ID: ${r.studentExamId})`,
     `Exam: ${r.examTitle}`,
     `Submitted: ${date}`,
@@ -17,17 +17,17 @@ export function buildReportText(r: ExamResult): string {
     `Correct: ${r.correct} · Wrong: ${r.incorrect} · Unanswered: ${r.unanswered}`,
     `Bengali translation used: ${r.translationCount} question(s)`,
     ``,
-    `Unit-wise:`,
-    ...r.unitBreakdown.map((u) => `• Unit ${u.unit}: ${u.correct}/${u.total}`),
+    `Chapter/Unit-wise:`,
+    ...r.unitBreakdown.map((u) => `• Chapter/Unit ${u.unit}: ${u.correct}/${u.total}`),
   ]
   if (r.weakTopics.length) {
     lines.push(``, `Needs practice:`)
-    lines.push(...r.weakTopics.slice(0, 8).map((t) => `• Unit ${t.unit} — ${t.topic} (${t.correct}/${t.total})`))
+    lines.push(...r.weakTopics.slice(0, 8).map((t) => `• Chapter/Unit ${t.unit} — ${t.topic} (${t.correct}/${t.total})`))
   }
   const wrong = r.review.filter((x) => !x.isCorrect)
   if (wrong.length) {
     lines.push(``, `Incorrect / unanswered:`)
-    lines.push(...wrong.map((x) => `Q${x.position} (Unit ${x.unit}, ${x.topic}): ${x.en}\n  Your answer: ${x.studentAnswer || '(blank)'}\n  Correct: ${x.correctAnswer}`))
+    lines.push(...wrong.map((x) => `Q${x.position} (Chapter/Unit ${x.unit}, ${x.topic}): ${x.en}\n  Your answer: ${x.studentAnswer || '(blank)'}\n  Correct: ${x.correctAnswer}`))
   }
   return lines.join('\n')
 }

@@ -13,6 +13,8 @@ export interface Question {
   answer: string // letter A-D for MCQ, text otherwise. Never sent to students pre-submission in Supabase mode.
   explanation: string
   options?: string[]
+  className?: string
+  subject?: string
 }
 export interface PaperQuestion {
   questionId: string
@@ -37,6 +39,8 @@ export interface Exam {
   timeLimitMinutes: number | null
   randomizeQuestions: boolean
   randomizeOptions: boolean
+  className?: string
+  subject?: string
   assignedStudentIds: string[] // student record ids; empty in Supabase list view means "see assignments"
   createdAt?: string
 }
