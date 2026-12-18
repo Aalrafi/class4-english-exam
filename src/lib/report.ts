@@ -15,6 +15,8 @@ export function buildReportText(r: ExamResult): string {
     `Score: ${r.obtainedMarks}/${r.totalMarks} (${r.percentage}%)`,
     ...(r.durationSeconds != null ? [`Time taken: ${fmtDuration(r.durationSeconds)}`] : []),
     `Correct: ${r.correct} · Wrong: ${r.incorrect} · Unanswered: ${r.unanswered}`,
+    ...((r.negativeMark ?? 0) > 0 ? [`Negative marking: -${r.negativeMark} per wrong answer`] : []),
+    ...(r.passed != null ? [`Result: ${r.passed ? 'PASS' : 'FAIL'} (pass mark ${r.passPercentage}%)`] : []),
     `Bengali translation used: ${r.translationCount} question(s)`,
     ``,
     `Chapter/Unit-wise:`,

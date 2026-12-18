@@ -1,7 +1,29 @@
-# Class 4 English Admission Preparation — Online Exam Portal
+# Exam Portal — All-in-One Digital Examination & Assessment Platform
 
-Mobile-first online exam platform for a Class 4 student preparing for Class 5
-admission, based on the NCTB Class 4 English textbook (Units 1–18).
+Year-round examination platform for schools, teachers, students and independent
+organizers (Bangladesh-focused, Bangla student UI). **Not admission-only** —
+four examination categories, each with its own types:
+
+- **Academic:** Class / Weekly / Monthly / Midterm / Half-Yearly / Semester / Annual-Final
+- **Admission & Competitive:** School / College / University Admission, Scholarship, Recruitment Practice
+- **Practice & Preparation:** Chapter-wise / Unit-wise / Subject-wise / Model / Full Syllabus Mock / Revision
+- **Skill & Diagnostic:** English Grammar, Vocabulary, Reading Comprehension, Language Proficiency, General Knowledge, Diagnostic
+
+Per-exam configuration (teacher dashboard, no design change needed): category +
+type, class/grade, subject, chapter, title + instructions, question types,
+marks per question, negative marking (optional), pass percentage, duration,
+schedule window (opens/closes), result publication (immediate / score-only /
+hidden until published), and student access (assignment). A 10-question weekly
+test and a full annual examination use the same flow.
+
+Config is stored in `exams.description` as an `[[EXAMCFG:{...}]]` tag, so no
+migration is required and old exams keep working. Optional migration
+`supabase/migrations/0004_all_in_one_exam_platform.sql` mirrors the fields into
+columns and makes the server RPCs enforce schedule, negative marking and
+result publication; defaults preserve previous behaviour exactly.
+
+Originally built for Class 4 English admission preparation (NCTB Units 1–18);
+that bank and its exams remain live and unchanged.
 
 - **Student:** logs in with Exam ID + PIN, takes assigned exams, taps
   “বাংলা দেখাও” for a Bengali translation (usage is logged for the teacher),

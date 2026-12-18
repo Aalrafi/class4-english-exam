@@ -1,3 +1,5 @@
+import type { ExamCategory, ResultMode } from './examConfig'
+export type { ExamCategory, ResultMode }
 export type Role = 'teacher' | 'student'
 export type Level = 'Medium' | 'Hard'
 export type QuestionType = 'MCQ' | 'Fill in the blank' | 'Sentence correction' | 'Sentence ordering' | 'True/False'
@@ -41,6 +43,16 @@ export interface Exam {
   randomizeOptions: boolean
   className?: string
   subject?: string
+  // All-in-One platform config (see lib/examConfig.ts; defaults preserve v2 behaviour)
+  category?: ExamCategory
+  examType?: string
+  chapter?: string
+  marksPerQuestion?: number
+  negativeMark?: number
+  passPercentage?: number | null
+  startsAt?: string | null
+  endsAt?: string | null
+  resultMode?: ResultMode
   assignedStudentIds: string[] // student record ids; empty in Supabase list view means "see assignments"
   createdAt?: string
 }
@@ -85,6 +97,12 @@ export interface ExamResult {
   difficultyBreakdown: { level: string; total: number; correct: number }[]
   weakTopics: { unit: number; topic: string; total: number; correct: number }[]
   translationCount: number
+  marksPerQuestion?: number
+  negativeMark?: number
+  passPercentage?: number | null
+  passed?: boolean | null
+  // true when the server RPC already applied marks/negative marking (migration 0004)
+  serverMarksApplied?: boolean
   review: ReviewItem[]
 }
 export interface AttemptState {

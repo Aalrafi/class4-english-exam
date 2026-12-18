@@ -1,5 +1,6 @@
 import { answersMatch } from './normalize'
 import type { ExamResult, PaperQuestion, Question, ReviewItem } from './types'
+import { applyMarks, type ExamConfig } from './examConfig'
 
 const LETTERS = ['A', 'B', 'C', 'D']
 
@@ -29,6 +30,7 @@ export function scoreAttempt(args: {
   answers: Record<string, string>
   translations: Record<string, string>
   optionOrder?: Record<string, string[]>
+  config?: Pick<ExamConfig, 'marksPerQuestion' | 'negativeMark' | 'passPercentage'>
 }): ExamResult {
   const review: ReviewItem[] = args.paper.map((pq) => {
     const q = args.questionsById.get(pq.questionId)!
@@ -69,12 +71,15 @@ export function scoreAttempt(args: {
     .map(([k, v]) => { const [unit, topic] = k.split('|'); return { unit: Number(unit), topic, ...v } })
     .filter((t) => t.correct < t.total)
     .sort((a, b) => a.correct / a.total - b.correct / b.total)
+  const cfg = args.config ?? { marksPerQuestion: 1, negativeMark: 0, passPercentage: null }
+  const marks = applyMarks({ correct, incorrect: total - correct - unanswered, questionCount: total }, cfg)
   return {
     attemptId: args.attemptId, examId: args.examId, examTitle: args.examTitle,
     studentExamId: args.studentExamId, studentName: args.studentName, submittedAt: args.submittedAt,
     durationSeconds: args.startedAt ? Math.max(0, Math.round((new Date(args.submittedAt).getTime() - new Date(args.startedAt).getTime()) / 1000)) : null,
-    totalMarks: total, obtainedMarks: correct,
-    percentage: total ? Math.round((correct / total) * 1000) / 10 : 0,
+    totalMarks: marks.totalMarks, obtainedMarks: marks.obtainedMarks,
+    percentage: marks.percentage, passed: marks.passed,
+    marksPerQuestion: cfg.marksPerQuestion, negativeMark: cfg.negativeMark, passPercentage: cfg.passPercentage,
     correct, incorrect: total - correct - unanswered, unanswered,
     unitBreakdown, difficultyBreakdown, weakTopics,
     translationCount: Object.keys(args.translations).length, review,

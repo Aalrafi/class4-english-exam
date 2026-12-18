@@ -4,6 +4,7 @@ import { scoreAttempt } from './lib/scoring'
 import { buildReportText, fmtDuration, whatsappShareUrl } from './lib/report'
 import { isValidExamId, isValidPin, studentAuthEmail } from './lib/normalize'
 import { validateQuestionImport } from './lib/importQuestions'
+import { EXAM_CATEGORIES, RESULT_MODES, applyMarks, categoryDef, configColumns, encodeExamDescription, examTypeBn, fmtMarks, normalizeConfig, parseExamDescription, scheduleState, type ExamConfig } from './lib/examConfig'
 import type { AttemptState, DemoDb, Exam, ExamResult, Level, Question, QuestionType, StudentRecord } from './lib/types'
 import { Bar, Empty, Notice, Shell, Stat, btnDanger, btnPrimary, btnSoft, cardCls, inputCls, labelCls } from './components/ui'
 
@@ -32,11 +33,29 @@ function withTag(className: string, subject: string, rest: string) {
   return className || subject ? `[${className || 'All classes'}|${subject || 'General'}] ${rest}`.trim() : rest
 }
 const examMeta = (e: Exam) => { const p = parseTag(e.description ?? ''); return [e.className ?? p.className, e.subject ?? p.subject].filter(Boolean).join(' · ') }
+export const examConfigOf = (e: Exam): ExamConfig => normalizeConfig({
+  category: e.category, examType: e.examType, className: e.className ?? '', subject: e.subject ?? '', chapter: e.chapter ?? '',
+  marksPerQuestion: e.marksPerQuestion ?? 1, negativeMark: e.negativeMark ?? 0, passPercentage: e.passPercentage ?? null,
+  startsAt: e.startsAt ?? null, endsAt: e.endsAt ?? null, resultMode: e.resultMode ?? 'immediate',
+})
+const categoryBadge = (e: Exam) => `${categoryDef(e.category).bn} · ${examTypeBn(e.category, e.examType)}`
+const fmtWhen = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''
+/** Apply marks/negative marking to a server-scored result (skip if server already did). */
+function adjustResult(res: ExamResult, exam?: Exam | null): ExamResult {
+  if (!exam || res.serverMarksApplied) return res
+  const cfg = examConfigOf(exam)
+  const m = applyMarks({ correct: res.correct, incorrect: res.incorrect, questionCount: res.review?.length || exam.questionCount }, cfg)
+  return { ...res, ...m, marksPerQuestion: cfg.marksPerQuestion, negativeMark: cfg.negativeMark, passPercentage: cfg.passPercentage }
+}
 
 function examFromRow(r: any, units: number[], assigned: string[] = []): Exam {
+  const { config, instructions } = parseExamDescription(r.description ?? '')
   return {
-    id: r.id, title: r.title, description: parseTag(r.description ?? '').rest, status: r.status, units,
-    className: parseTag(r.description ?? '').className, subject: parseTag(r.description ?? '').subject,
+    id: r.id, title: r.title, description: instructions, status: r.status, units,
+    className: config.className || undefined, subject: config.subject || undefined,
+    category: config.category, examType: config.examType, chapter: config.chapter,
+    marksPerQuestion: config.marksPerQuestion, negativeMark: config.negativeMark,
+    passPercentage: config.passPercentage, startsAt: config.startsAt, endsAt: config.endsAt, resultMode: config.resultMode,
     questionCount: r.question_count, difficulties: r.difficulties ?? ['Medium', 'Hard'],
     types: r.question_types ?? ALL_TYPES, timeLimitMinutes: r.time_limit_minutes,
     randomizeQuestions: r.randomize_questions, randomizeOptions: r.randomize_options,
@@ -191,13 +210,13 @@ export default function App() {
           attemptId: att.attemptId, examId: att.exam.id, examTitle: att.exam.title,
           studentExamId: session.examId!, studentName: session.name, submittedAt: new Date().toISOString(), startedAt: att.startedAt,
           paper: att.paper, questionsById: new Map(db.questions.map((q) => [q.id, q])),
-          answers: att.answers, translations: att.translations, optionOrder: att.demoOptionOrder,
+          answers: att.answers, translations: att.translations, optionOrder: att.demoOptionOrder, config: examConfigOf(att.exam),
         })
         persistDemo({ ...db, results: [res, ...db.results] })
       } else if (supabase) {
         const { data, error: rpcErr } = await supabase.rpc('submit_attempt', { p_attempt_id: att.attemptId, p_answers: att.answers })
         if (rpcErr) throw new Error(rpcErr.message)
-        res = data as ExamResult
+        res = adjustResult(data as ExamResult, att.exam)
         if (session?.studentId) await loadStudentSupabase(session.studentId)
       } else throw new Error('Not connected')
       localStorage.removeItem(`attempt-${att.attemptId}`)
@@ -219,7 +238,7 @@ export default function App() {
     const { data, error: rpcErr } = await supabase.rpc('get_result', { p_attempt_id: attemptId })
     setLoading(false)
     if (rpcErr) { setError(rpcErr.message); return }
-    setResult(data as ExamResult); setView('result')
+    setResult(adjustResult(data as ExamResult, exams.find((e) => e.id === (data as ExamResult).examId))); setView('result')
   }
 
   const headerRight = session ? (
@@ -247,8 +266,12 @@ export default function App() {
         <div className={`${cardCls} space-y-4`}>
           <h1 className="text-2xl font-extrabold">{selectedExam.title}</h1>
           {selectedExam.description && <p className="text-slate-600">{selectedExam.description}</p>}
+          <p><span className="rounded-full bg-[#0f2a4a] px-3 py-1 text-xs font-bold text-white">{categoryBadge(selectedExam)}</span></p>
           <ul className="space-y-2 text-base">
-            <li>📝 <b>{selectedExam.questionCount} টি প্রশ্ন</b>{examMeta(selectedExam) ? ` · ${examMeta(selectedExam)}` : ''} · Chapter/Unit {selectedExam.units.join(', ')}</li>
+            <li>📝 <b>{selectedExam.questionCount} টি প্রশ্ন</b>{examMeta(selectedExam) ? ` · ${examMeta(selectedExam)}` : ''}{selectedExam.chapter ? ` · ${selectedExam.chapter}` : ''} · Chapter/Unit {selectedExam.units.join(', ')}</li>
+            <li>🏅 মোট নম্বর <b>{fmtMarks(selectedExam.questionCount * (selectedExam.marksPerQuestion ?? 1))}</b> · প্রতি প্রশ্নে {fmtMarks(selectedExam.marksPerQuestion ?? 1)} নম্বর{(selectedExam.negativeMark ?? 0) > 0 && <> · <span className="font-bold text-red-600">ভুল উত্তরে {fmtMarks(selectedExam.negativeMark!)} নম্বর কাটা যাবে</span></>}{selectedExam.passPercentage != null && <> · পাস নম্বর {selectedExam.passPercentage}%</>}</li>
+            {(selectedExam.startsAt || selectedExam.endsAt) && <li>🗓️ {selectedExam.startsAt && <>শুরু: <b>{fmtWhen(selectedExam.startsAt)}</b></>}{selectedExam.endsAt && <> · শেষ: <b>{fmtWhen(selectedExam.endsAt)}</b></>}</li>}
+            <li>📊 ফলাফল: {RESULT_MODES.find((m) => m.value === (selectedExam.resultMode ?? 'immediate'))?.bn}</li>
             <li>⏱️ {selectedExam.timeLimitMinutes ? <><b>{selectedExam.timeLimitMinutes} মিনিট</b> — সময় শেষ হলে নিজে নিজে জমা হয়ে যাবে।</> : 'সময়ের কোনো সীমা নেই।'}</li>
             <li>🇧🇩 বাংলা অর্থ লাগলে <b>“বাংলা দেখাও”</b> চাপ দাও। শিক্ষক দেখতে পাবেন তুমি কখন ব্যবহার করেছো।</li>
             <li>💾 উত্তর নিজে নিজে এই ফোনে সেভ হয়ে যাবে, ইন্টারনেট বন্ধ হলেও।</li>
@@ -258,7 +281,9 @@ export default function App() {
             <Notice kind="warn">Teacher note (demo): only {pool} questions match this exam, but {selectedExam.questionCount} are needed. Edit the exam first.</Notice>
           )}
           {error && <Notice kind="error">{error}</Notice>}
-          <button className={btnPrimary} disabled={loading} onClick={() => startExam(selectedExam)}>{loading ? 'শুরু হচ্ছে…' : 'পরীক্ষা শুরু করো ▶'}</button>
+          {scheduleState(examConfigOf(selectedExam)) === 'not-started' && <Notice kind="warn">এই পরীক্ষা এখনো শুরু হয়নি। শুরু হবে: <b>{fmtWhen(selectedExam.startsAt)}</b></Notice>}
+          {scheduleState(examConfigOf(selectedExam)) === 'ended' && <Notice kind="warn">এই পরীক্ষার সময় শেষ হয়ে গেছে ({fmtWhen(selectedExam.endsAt)})। শিক্ষককে বলো।</Notice>}
+          <button className={btnPrimary} disabled={loading || scheduleState(examConfigOf(selectedExam)) !== 'open'} onClick={() => startExam(selectedExam)}>{loading ? 'শুরু হচ্ছে…' : 'পরীক্ষা শুরু করো ▶'}</button>
           <button className={`${btnSoft} w-full`} onClick={() => { setError(''); setView('student') }}>← ফিরে যাও</button>
         </div>
       </Shell>
@@ -268,7 +293,9 @@ export default function App() {
   if (view === 'result' && result) {
     return (
       <Shell title="তোমার ফলাফল" subtitle={session.name} right={headerRight}>
-        <ResultScreen result={result} onBack={() => setView(session.role === 'teacher' ? 'teacher' : 'student')} />
+        <ResultScreen result={result} viewerRole={session.role}
+          resultMode={exams.find((e) => e.id === result.examId)?.resultMode ?? 'immediate'}
+          onBack={() => setView(session.role === 'teacher' ? 'teacher' : 'student')} />
       </Shell>
     )
   }
@@ -300,22 +327,27 @@ export default function App() {
           <h2 className="mb-3 text-lg font-extrabold">আমার পরীক্ষা</h2>
           {myExams.length === 0 ? <Empty title="এখনো কোনো পরীক্ষা নেই" hint="শিক্ষক শীঘ্রই পরীক্ষা দেবেন।" /> : (
             <div className="space-y-3">
-              {myExams.map((e) => (
+              {myExams.map((e) => { const sched = scheduleState(examConfigOf(e)); return (
                 <div key={e.id} className={cardCls}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-lg font-bold">{e.title}</p>
-                      <p className="mt-1 text-sm text-slate-500">{examMeta(e) ? `${examMeta(e)} · ` : ''}{e.questionCount} টি প্রশ্ন · অধ্যায়/ইউনিট {e.units.join(', ')}{e.timeLimitMinutes ? ` · ${e.timeLimitMinutes} min` : ''}</p>
+                      <p className="mt-1"><span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-[#0f2a4a]">{categoryBadge(e)}</span></p>
+                      <p className="mt-1 text-sm text-slate-500">{examMeta(e) ? `${examMeta(e)} · ` : ''}{e.questionCount} টি প্রশ্ন · মোট {fmtMarks(e.questionCount * (e.marksPerQuestion ?? 1))} নম্বর · অধ্যায়/ইউনিট {e.units.join(', ')}{e.timeLimitMinutes ? ` · ${e.timeLimitMinutes} min` : ''}{(e.negativeMark ?? 0) > 0 ? ` · ভুলে −${fmtMarks(e.negativeMark!)}` : ''}</p>
+                      {sched === 'not-started' && <p className="mt-1 text-sm font-semibold text-amber-700">🗓️ শুরু হবে: {fmtWhen(e.startsAt)}</p>}
+                      {sched === 'ended' && <p className="mt-1 text-sm font-semibold text-red-600">সময় শেষ: {fmtWhen(e.endsAt)}</p>}
                     </div>
                     {submittedExamIds.has(e.id)
                       ? <span className="shrink-0 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">শেষ ✓</span>
-                      : <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">প্রস্তুত</span>}
+                      : sched === 'open'
+                        ? <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">প্রস্তুত</span>
+                        : <span className="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{sched === 'not-started' ? 'অপেক্ষা করো' : 'বন্ধ'}</span>}
                   </div>
                   {!submittedExamIds.has(e.id) && (
-                    <button className={`${btnPrimary} mt-4`} onClick={() => { setSelectedExam(e); setError(''); setView('instructions') }}>পরীক্ষা খোলো</button>
+                    <button className={`${btnPrimary} mt-4`} disabled={sched !== 'open'} onClick={() => { setSelectedExam(e); setError(''); setView('instructions') }}>{sched === 'open' ? 'পরীক্ষা খোলো' : sched === 'not-started' ? 'এখনো শুরু হয়নি' : 'সময় শেষ'}</button>
                   )}
                 </div>
-              ))}
+              ) })}
             </div>
           )}
         </section>
@@ -332,11 +364,17 @@ export default function App() {
           ) : (
             resultRows.filter((r) => r.status === 'submitted').length === 0
               ? <Empty title="এখনো ফলাফল নেই" hint="পরীক্ষা শেষ করলে এখানে নম্বর দেখবে।" />
-              : <div className="space-y-3">{resultRows.filter((r) => r.status === 'submitted').map((r) => (
+              : <div className="space-y-3">{resultRows.filter((r) => r.status === 'submitted').map((r) => {
+                  const ex = exams.find((e) => e.id === r.exam_id)
+                  const hidden = (ex?.resultMode ?? 'immediate') === 'hidden'
+                  const m = ex ? applyMarks({ correct: r.correct_count ?? 0, incorrect: r.incorrect_count ?? 0, questionCount: r.total_marks ?? ex.questionCount }, examConfigOf(ex)) : null
+                  return (
                   <button key={r.id} className={`${cardCls} w-full text-left`} onClick={() => openResult(r.id)}>
-                    <p className="font-bold">{exams.find((e) => e.id === r.exam_id)?.title ?? 'Exam'}</p>
-                    <p className="text-sm text-slate-500">{r.submitted_at ? fmtDate(r.submitted_at) : ''} · <b className="text-[#0f2a4a]">{r.obtained_marks}/{r.total_marks} ({r.percentage}%)</b></p>
-                  </button>))}</div>
+                    <p className="font-bold">{ex?.title ?? 'Exam'}</p>
+                    <p className="text-sm text-slate-500">{r.submitted_at ? fmtDate(r.submitted_at) : ''} · {hidden
+                      ? <b className="text-amber-700">ফলাফল এখনো প্রকাশ হয়নি</b>
+                      : <b className="text-[#0f2a4a]">{m ? `${fmtMarks(m.obtainedMarks)}/${fmtMarks(m.totalMarks)} (${m.percentage}%)` : `${r.obtained_marks}/${r.total_marks} (${r.percentage}%)`}</b>}</p>
+                  </button>) })}</div>
           )}
         </section>
       </div>
@@ -391,8 +429,13 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
       <div className="space-y-4 pt-4">
         <div className="text-center">
           <h1 className="text-3xl font-extrabold tracking-tight">Exam Portal</h1>
-          <p className="bn mt-1 text-slate-500">সব ক্লাস, সব বিষয় — এক জায়গায় পরীক্ষা</p>
-          <p className="text-sm text-slate-400">All classes · All subjects · One exam website</p>
+          <p className="bn mt-1 font-semibold text-slate-600">সব ধরনের পরীক্ষা — এক জায়গায়</p>
+          <p className="text-sm text-slate-400">All-in-One Digital Examination &amp; Assessment Platform</p>
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {EXAM_CATEGORIES.map((c) => (
+              <span key={c.value} className="bn rounded-full bg-white px-3 py-1 text-xs font-bold text-[#0f2a4a] ring-1 ring-slate-200">{c.bn}</span>
+            ))}
+          </div>
         </div>
         {!online && <Notice kind="warn">You are offline. Connect to the internet to log in.</Notice>}
         {!supabaseConfigured && !demoEnabled && (
@@ -422,7 +465,7 @@ function LoginScreen({ db, demoReady, online, onDemo, onSupabase }: {
           {err && <Notice kind="error">{err}</Notice>}
           <button className={btnPrimary} disabled={busy} type="submit">{busy ? 'ঢুকছে…' : 'লগ ইন করো'}</button>
           <p className="text-center text-xs text-slate-400">পিন ভুলে গেছো? শিক্ষককে বলো — শুধু শিক্ষকই নতুন পিন দিতে পারবেন।</p>
-          <p className="text-center text-[11px] text-slate-300">Exam Portal v2.0</p>
+          <p className="text-center text-[11px] text-slate-300">Exam Portal v3.0</p>
         </form>
         {useDemo && (
           <Notice kind="warn">
@@ -493,6 +536,7 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
     <Shell title={attempt.exam.title} subtitle={`${session.name} · ${session.examId ?? ''}`}
       right={<span className={`rounded-full px-4 py-2 text-base font-extrabold ${remaining !== null && remaining < 120 ? 'bg-red-100 text-red-700' : 'bg-violet-100 text-[#0f2a4a]'}`}>⏱️ {mm}:{ss}</span>}>
       <div className="space-y-4">
+        {(attempt.exam.negativeMark ?? 0) > 0 && <Notice kind="warn">⚠️ ভুল উত্তরে <b>{fmtMarks(attempt.exam.negativeMark!)}</b> নম্বর কাটা যাবে। নিশ্চিত না হলে উত্তর খালি রাখা ভালো।</Notice>}
         {!online && <Notice kind="warn">Internet is off. Keep answering — answers are saved on this phone and will sync when internet returns. Do not close the page before submitting.</Notice>}
         {error && <Notice kind="error">{error}</Notice>}
         <div>
@@ -511,6 +555,7 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{q.type}</span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{q.level}</span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{q.topic}</span>
+            <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">{fmtMarks(attempt.exam.marksPerQuestion ?? 1)} নম্বর</span>
           </div>
           <p className="text-xl font-bold leading-relaxed">{q.en}</p>
           {showBn[q.questionId]
@@ -588,7 +633,25 @@ function ExamScreen({ attempt, setAttempt, session, online, loading, error, onSu
 }
 
 // ================= Result =================
-function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => void }) {
+function ResultScreen({ result, onBack, viewerRole = 'teacher', resultMode = 'immediate' }: {
+  result: ExamResult; onBack: () => void; viewerRole?: 'teacher' | 'student'; resultMode?: string
+}) {
+  const studentView = viewerRole === 'student'
+  if (studentView && resultMode === 'hidden') {
+    return (
+      <div className="space-y-5">
+        <div className={`${cardCls} py-10 text-center`}>
+          <p className="text-5xl" aria-hidden>📩</p>
+          <h1 className="mt-2 text-2xl font-extrabold">{result.examTitle}</h1>
+          <p className="bn mt-2 text-slate-600">তোমার পরীক্ষা জমা হয়েছে ✓</p>
+          <p className="bn mt-1 text-slate-500">ফলাফল এখনো প্রকাশ হয়নি। শিক্ষক প্রকাশ করলে এখানেই নম্বর দেখতে পাবে।</p>
+          <p className="mt-2 text-sm text-slate-400">{fmtDate(result.submittedAt)}</p>
+        </div>
+        <button className={`${btnSoft} w-full`} onClick={onBack}>← ফিরে যাও</button>
+      </div>
+    )
+  }
+  const hideReview = studentView && resultMode === 'score-only'
   const [copied, setCopied] = useState(false)
   const wrong = result.review.filter((r) => !r.isCorrect)
   const copy = async () => {
@@ -600,17 +663,21 @@ function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => vo
         <p className="text-5xl" aria-hidden>{result.percentage >= 80 ? '🏆' : result.percentage >= 50 ? '🌟' : '💪'}</p>
         <h1 className="mt-2 text-2xl font-extrabold">{result.examTitle}</h1>
         <p className="text-sm text-slate-500">{result.studentName} · Exam ID {result.studentExamId} · {fmtDate(result.submittedAt)}</p>
-        <p className="mt-4 text-5xl font-extrabold text-[#0f2a4a]">{result.obtainedMarks}<span className="text-2xl text-slate-400">/{result.totalMarks}</span></p>
+        <p className="mt-4 text-5xl font-extrabold text-[#0f2a4a]">{fmtMarks(result.obtainedMarks)}<span className="text-2xl text-slate-400">/{fmtMarks(result.totalMarks)}</span></p>
         <p className="text-lg font-bold">{result.percentage}%</p>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
           <div className="rounded-2xl bg-emerald-50 py-3"><p className="text-xl font-extrabold text-emerald-700">{result.correct}</p>Correct</div>
           <div className="rounded-2xl bg-red-50 py-3"><p className="text-xl font-extrabold text-red-700">{result.incorrect}</p>Wrong</div>
           <div className="rounded-2xl bg-slate-100 py-3"><p className="text-xl font-extrabold text-slate-600">{result.unanswered}</p>Blank</div>
         </div>
+        {(result.negativeMark ?? 0) > 0 && <p className="mt-2 text-sm font-semibold text-red-600">ভুল উত্তরে নেগেটিভ মার্কিং (−{fmtMarks(result.negativeMark!)} করে) কাটা হয়েছে</p>}
+        {result.passed != null && <p className={`mt-2 inline-block rounded-full px-4 py-1 text-sm font-extrabold ${result.passed ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}`}>{result.passed ? '✅ পাস' : '❌ পাস হয়নি'} (পাস নম্বর {result.passPercentage}%)</p>}
         <p className="mt-3 text-sm text-slate-500">🇧🇩 Bengali translation used on {result.translationCount} question(s)</p>
         {result.durationSeconds != null && <p className="mt-1 text-sm font-semibold text-slate-600">⏱️ Time taken: {fmtDuration(result.durationSeconds)}</p>}
       </div>
 
+      {hideReview && <Notice kind="info"><span className="bn">শিক্ষক শুধু নম্বর প্রকাশ করেছেন — সঠিক উত্তর ও ব্যাখ্যা এখন দেখানো হচ্ছে না।</span></Notice>}
+      {!hideReview && (<>
       <div className={`${cardCls} space-y-4`}>
         <h2 className="text-lg font-extrabold">Chapter/Unit-wise performance</h2>
         {result.unitBreakdown.map((u) => <Bar key={u.unit} label={`Chapter/Unit ${u.unit}`} correct={u.correct} total={u.total} />)}
@@ -647,6 +714,7 @@ function ResultScreen({ result, onBack }: { result: ExamResult; onBack: () => vo
           </div>
         ))}
       </section>
+      </>)}
       <button className={`${btnSoft} no-print w-full`} onClick={onBack}>← Back to dashboard</button>
     </div>
   )
@@ -716,6 +784,14 @@ function TeacherArea(props: {
             <Stat label="Published exams" value={exams.filter((e) => e.status === 'published').length} />
             <Stat label="Total submissions" value={totalSubmissions} />
             <Stat label="Average score" value={`${avgPct}%`} />
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {EXAM_CATEGORIES.map((c) => (
+              <div key={c.value} className={cardCls}>
+                <p className="text-2xl font-extrabold text-[#0f2a4a]">{exams.filter((e) => (e.category ?? 'practice') === c.value).length}</p>
+                <p className="mt-1 text-sm font-medium text-slate-500">{c.label}<br /><span className="bn">{c.bn}</span></p>
+              </div>
+            ))}
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
             <div className={`${cardCls} space-y-3`}>
@@ -826,9 +902,10 @@ function TeacherArea(props: {
 function ExamManager(props: any) {
   const { session, db, persistDemo, exams, students, questions, setMsg, setError, reloadSupabase } = props
   const demo = session.mode === 'demo'
-  const blank: Exam = { id: '', title: '', description: '', status: 'draft', units: [1], questionCount: 20, difficulties: ['Medium', 'Hard'], types: ['MCQ'], timeLimitMinutes: null, randomizeQuestions: true, randomizeOptions: true, className: 'Class 5', subject: 'English', assignedStudentIds: [] }
+  const blank: Exam = { id: '', title: '', description: '', status: 'draft', units: [1], questionCount: 20, difficulties: ['Medium', 'Hard'], types: ['MCQ'], timeLimitMinutes: null, randomizeQuestions: true, randomizeOptions: true, className: 'Class 5', subject: 'English', category: 'academic', examType: 'Weekly Test', chapter: '', marksPerQuestion: 1, negativeMark: 0, passPercentage: null, startsAt: null, endsAt: null, resultMode: 'immediate', assignedStudentIds: [] }
   const [form, setForm] = useState<Exam | null>(null)
   const [busy, setBusy] = useState(false)
+  const [catFilter, setCatFilter] = useState('all')
   const poolCount = form ? questions.filter((q: Question) => form.units.includes(q.unit) && form.difficulties.includes(q.level) && form.types.includes(q.type) && (!q.subject || !form.subject || q.subject === form.subject)).length : 0
 
   async function save() {
@@ -837,14 +914,26 @@ function ExamManager(props: any) {
     if (form.units.length === 0 || form.difficulties.length === 0 || form.types.length === 0) { setError('Pick at least one unit, difficulty and question type.'); return }
     setBusy(true); setError('')
     try {
+      const cfg = examConfigOf(form)
       if (demo) {
-        const exam = { ...form, description: withTag(form.className ?? '', form.subject ?? '', form.description), id: form.id || `exam-${uid()}` }
+        const exam = { ...form, id: form.id || `exam-${uid()}` }
         persistDemo({ ...db, exams: form.id ? db.exams.map((e: Exam) => e.id === form.id ? exam : e) : [exam, ...db.exams] })
       } else if (supabase) {
-        const row = { title: form.title, description: withTag(form.className ?? '', form.subject ?? '', form.description), status: form.status, question_count: form.questionCount, difficulties: form.difficulties, question_types: form.types, time_limit_minutes: form.timeLimitMinutes, randomize_questions: form.randomizeQuestions, randomize_options: form.randomizeOptions }
+        const baseRow = { title: form.title, description: encodeExamDescription(cfg, form.description), status: form.status, question_count: form.questionCount, difficulties: form.difficulties, question_types: form.types, time_limit_minutes: form.timeLimitMinutes, randomize_questions: form.randomizeQuestions, randomize_options: form.randomizeOptions }
+        // Dual-write migration-0004 columns when they exist; fall back to the
+        // description-encoded config alone on the current (pre-migration) DB.
+        const fullRow = { ...baseRow, ...configColumns(cfg) }
+        const missingColumn = (e: any) => /column|schema cache|PGRST204|42703/i.test(`${e?.code ?? ''} ${e?.message ?? ''}`)
         let examId = form.id
-        if (examId) { const { error } = await supabase.from('exams').update(row).eq('id', examId); if (error) throw error }
-        else { const { data, error } = await supabase.from('exams').insert(row).select().single(); if (error) throw error; examId = data.id }
+        if (examId) {
+          let { error } = await supabase.from('exams').update(fullRow).eq('id', examId)
+          if (error && missingColumn(error)) ({ error } = await supabase.from('exams').update(baseRow).eq('id', examId))
+          if (error) throw error
+        } else {
+          let res = await supabase.from('exams').insert(fullRow).select().single()
+          if (res.error && missingColumn(res.error)) res = await supabase.from('exams').insert(baseRow).select().single()
+          if (res.error) throw res.error; examId = res.data.id
+        }
         await supabase.from('exam_units').delete().eq('exam_id', examId)
         const { error: uErr } = await supabase.from('exam_units').insert(form.units.map((unit) => ({ exam_id: examId, unit })))
         if (uErr) throw uErr
@@ -879,7 +968,47 @@ function ExamManager(props: any) {
             <div><label className={labelCls}>Class</label><select className={inputCls} value={form.className ?? 'Class 5'} onChange={(e) => setForm({ ...form, className: e.target.value })}>{CLASSES.map((c) => <option key={c}>{c}</option>)}</select></div>
             <div><label className={labelCls}>Subject</label><select className={inputCls} value={form.subject ?? 'English'} onChange={(e) => setForm({ ...form, subject: e.target.value })}>{SUBJECTS.map((s) => <option key={s}>{s}</option>)}</select></div>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className={labelCls}>Examination category</label>
+              <select className={inputCls} value={form.category ?? 'academic'}
+                onChange={(e) => { const cat = e.target.value as Exam['category']; setForm({ ...form, category: cat, examType: categoryDef(cat).types[0].value }) }}>
+                {EXAM_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label} · {c.bn}</option>)}
+              </select></div>
+            <div><label className={labelCls}>Examination type</label>
+              <select className={inputCls} value={form.examType ?? categoryDef(form.category).types[0].value}
+                onChange={(e) => setForm({ ...form, examType: e.target.value })}>
+                {categoryDef(form.category).types.map((t) => <option key={t.value} value={t.value}>{t.value} · {t.bn}</option>)}
+              </select></div>
+          </div>
+          <div><label className={labelCls}>Chapter / topic name (optional)</label>
+            <input className={inputCls} value={form.chapter ?? ''} onChange={(e) => setForm({ ...form, chapter: e.target.value })} placeholder="Example: Chapter 3 — Fractions" /></div>
           <div><label className={labelCls}>Description / instructions</label><textarea className={inputCls} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} /></div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div><label className={labelCls}>Marks per question</label>
+              <input type="number" min={0.25} step={0.25} className={inputCls} value={form.marksPerQuestion ?? 1}
+                onChange={(e) => setForm({ ...form, marksPerQuestion: Number(e.target.value) || 1 })} /></div>
+            <div><label className={labelCls}>Negative mark per wrong (0 = off)</label>
+              <input type="number" min={0} step={0.25} className={inputCls} value={form.negativeMark ?? 0}
+                onChange={(e) => setForm({ ...form, negativeMark: Number(e.target.value) || 0 })} /></div>
+            <div><label className={labelCls}>Pass percentage (blank = none)</label>
+              <input type="number" min={0} max={100} className={inputCls} value={form.passPercentage ?? ''}
+                onChange={(e) => setForm({ ...form, passPercentage: e.target.value ? Number(e.target.value) : null })} /></div>
+          </div>
+          <p className="text-sm text-slate-500">Total marks: <b>{fmtMarks(form.questionCount * (form.marksPerQuestion ?? 1))}</b>
+            {(form.negativeMark ?? 0) > 0 && <> · wrong answer: <b className="text-red-600">−{fmtMarks(form.negativeMark!)}</b></>}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className={labelCls}>Opens at (blank = now)</label>
+              <input type="datetime-local" className={inputCls} value={form.startsAt ? form.startsAt.slice(0, 16) : ''}
+                onChange={(e) => setForm({ ...form, startsAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /></div>
+            <div><label className={labelCls}>Closes at (blank = never)</label>
+              <input type="datetime-local" className={inputCls} value={form.endsAt ? form.endsAt.slice(0, 16) : ''}
+                onChange={(e) => setForm({ ...form, endsAt: e.target.value ? new Date(e.target.value).toISOString() : null })} /></div>
+          </div>
+          <div><label className={labelCls}>Result publication</label>
+            <select className={inputCls} value={form.resultMode ?? 'immediate'}
+              onChange={(e) => setForm({ ...form, resultMode: e.target.value as Exam['resultMode'] })}>
+              {RESULT_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select></div>
           <div>
             <span className={labelCls}>Chapter / Unit numbers</span>
             <div className="flex flex-wrap gap-2">{ALL_UNITS.map((u) => (
@@ -932,13 +1061,18 @@ function ExamManager(props: any) {
           </div>
         </div>
       )}
+      <select className={inputCls} value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Filter exams by category">
+        <option value="all">All categories · সব ক্যাটাগরি</option>
+        {EXAM_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label} · {c.bn}</option>)}
+      </select>
       <div className="space-y-3">
-        {exams.map((e: Exam) => (
+        {exams.filter((e: Exam) => catFilter === 'all' || (e.category ?? 'practice') === catFilter).map((e: Exam) => (
           <div key={e.id} className={cardCls}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="text-lg font-bold">{e.title}</p>
-                <p className="text-sm text-slate-500">{examMeta(e) ? `${examMeta(e)} · ` : ''}{e.questionCount} টি প্রশ্ন · অধ্যায়/ইউনিট {e.units.join(', ')} · {e.difficulties.join('/')} · {e.timeLimitMinutes ? `${e.timeLimitMinutes} min` : 'no timer'} · {e.assignedStudentIds.length} student(s)</p>
+                <p className="mt-1"><span className="rounded-full bg-[#0f2a4a] px-2.5 py-0.5 text-xs font-bold text-white">{categoryDef(e.category).label} · {e.examType ?? ''}</span></p>
+                <p className="text-sm text-slate-500">{examMeta(e) ? `${examMeta(e)} · ` : ''}{e.chapter ? `${e.chapter} · ` : ''}{e.questionCount} টি প্রশ্ন · মোট {fmtMarks(e.questionCount * (e.marksPerQuestion ?? 1))} নম্বর{(e.negativeMark ?? 0) > 0 ? ` · negative −${fmtMarks(e.negativeMark!)}` : ''} · অধ্যায়/ইউনিট {e.units.join(', ')} · {e.difficulties.join('/')} · {e.timeLimitMinutes ? `${e.timeLimitMinutes} min` : 'no timer'} · {e.assignedStudentIds.length} student(s){e.resultMode && e.resultMode !== 'immediate' ? ` · result: ${e.resultMode}` : ''}{e.startsAt ? ` · opens ${fmtWhen(e.startsAt)}` : ''}{e.endsAt ? ` · closes ${fmtWhen(e.endsAt)}` : ''}</p>
               </div>
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${e.status === 'published' ? 'bg-emerald-100 text-emerald-800' : e.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'}`}>{e.status}</span>
             </div>
@@ -963,12 +1097,16 @@ function QuestionManager(props: any) {
   const [unitFilter, setUnitFilter] = useState('all')
   const [levelFilter, setLevelFilter] = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
+  const [classFilter, setClassFilter] = useState('all')
+  const [subjectFilter, setSubjectFilter] = useState('all')
   const [form, setForm] = useState<Question | null>(null)
   const [importPreview, setImportPreview] = useState<{ valid: Question[]; errors: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const filtered = questions.filter((q: Question) =>
     (unitFilter === 'all' || q.unit === Number(unitFilter)) &&
     (levelFilter === 'all' || q.level === levelFilter) &&
+    (classFilter === 'all' || (q.className ?? '') === classFilter) &&
+    (subjectFilter === 'all' || (q.subject ?? '') === subjectFilter) &&
     (typeFilter === 'all' || q.type === typeFilter))
 
   async function saveQuestion(q: Question) {
@@ -1016,7 +1154,13 @@ function QuestionManager(props: any) {
       <div className={`${cardCls} space-y-3`}>
         <p className="font-bold">{questions.length} questions in the bank
           <span className="font-normal text-slate-500"> · Chapters/Units: {[...new Set<number>(questions.map((q: Question) => q.unit))].sort((a, b) => a - b).join(', ') || 'none'}</span></p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <select className={inputCls} value={classFilter} onChange={(e) => setClassFilter(e.target.value)} aria-label="Filter by class">
+            <option value="all">All classes</option>{CLASSES.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          <select className={inputCls} value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} aria-label="Filter by subject">
+            <option value="all">All subjects</option>{SUBJECTS.map((c) => <option key={c}>{c}</option>)}
+          </select>
           <select className={inputCls} value={unitFilter} onChange={(e) => setUnitFilter(e.target.value)} aria-label="Filter by unit">
             <option value="all">All chapters/units</option>{ALL_UNITS.map((u) => <option key={u} value={u}>Chapter/Unit {u}</option>)}
           </select>
